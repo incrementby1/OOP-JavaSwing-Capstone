@@ -39,13 +39,23 @@ public class Server {
     private static class SharedState {
         public long uuid = 0;
         public long oid = 0;
+        public long mid = 1;
     }
+    private final String dataDir;
     private MessageDigest md;
     private StorageService<SharedState> stateStore;
     private StorageService<HashMap<String, UserEntry>> userStore;
     private StorageService<HashMap<Long, OrderEntry>> orderStore;
     private StorageService<HashMap<Long, Rider>> activeRiderStore;
     private StorageService<List<MenuItem>> catalogStore;
+
+    public Server() {
+        this("runtimeData");
+    }
+
+    public Server(String dataDir) {
+        this.dataDir = dataDir;
+    }
 
     /**
      * Sets up the storage services
@@ -55,11 +65,19 @@ public class Server {
      */
     public void run() throws NoSuchAlgorithmException, IOException {
         md = MessageDigest.getInstance("SHA-256");
-        stateStore = new StorageService<>("runtimeData/sharedState.json", new TypeReference<>() {}, SharedState::new);
-        userStore = new StorageService<>("runtimeData/userStore.json", new TypeReference<>() {}, HashMap::new);
-        orderStore = new StorageService<>("runtimeData/orderStore.json", new TypeReference<>() {}, HashMap::new);
-        activeRiderStore = new StorageService<>("runtimeData/activeRiderStore.json", new TypeReference<>() {}, HashMap::new);
-        catalogStore = new StorageService<>("runtimeData/catalogStore.json", new TypeReference<>() {}, ArrayList::new);
+        stateStore = new StorageService<>(dataDir + "/sharedState.json", new TypeReference<>() {}, SharedState::new);
+        userStore = new StorageService<>(dataDir + "/userStore.json", new TypeReference<>() {}, HashMap::new);
+        orderStore = new StorageService<>(dataDir + "/orderStore.json", new TypeReference<>() {}, HashMap::new);
+        activeRiderStore = new StorageService<>(dataDir + "/activeRiderStore.json", new TypeReference<>() {}, HashMap::new);
+        catalogStore = new StorageService<>(dataDir + "/catalogStore.json", new TypeReference<>() {}, ArrayList::new);
+
+        // Seed a default admin account if no users exist yet.
+        HashMap<String, UserEntry> users = userStore.readFrom();
+        if (users.isEmpty()) {
+            try {
+                registerCredentials("admin", "admin123", "admin123", Actor.Role.ADMIN);
+            } catch (UnlikeValidationPasswordException | UserAlreadyExistsException ignored) {}
+        }
     }
 
     /**
@@ -361,9 +379,43 @@ public class Server {
      */
     public void addMenuItem(MenuItem item) throws IOException {
         assert item != null;
+        SharedState state = stateStore.readFrom();
+        if (item.getItemId() <= 0) {
+            item.setItemId(state.mid++);
+            stateStore.writeTo(state);
+        }
         List<MenuItem> catalog = catalogStore.readFrom();
         catalog.add(item);
         catalogStore.writeTo(catalog);
+    }
+
+    /**
+     * Updates an existing menu item in the catalog by its unique item ID.
+     */
+    public boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
+        assert updatedItem != null;
+        List<MenuItem> catalog = catalogStore.readFrom();
+        for (int i = 0; i < catalog.size(); i++) {
+            if (catalog.get(i).getItemId() == itemId) {
+                updatedItem.setItemId(itemId);
+                catalog.set(i, updatedItem);
+                catalogStore.writeTo(catalog);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Removes a menu item from the catalog by its unique item ID.
+     */
+    public boolean removeMenuItemById(long itemId) throws IOException {
+        List<MenuItem> catalog = catalogStore.readFrom();
+        boolean removed = catalog.removeIf(item -> item.getItemId() == itemId);
+        if (removed) {
+            catalogStore.writeTo(catalog);
+        }
+        return removed;
     }
 
     /**
@@ -379,6 +431,7 @@ public class Server {
         if (index < 0 || index >= catalog.size()) {
             return false;
         }
+        updatedItem.setItemId(catalog.get(index).getItemId());
         catalog.set(index, updatedItem);
         catalogStore.writeTo(catalog);
         return true;
@@ -420,5 +473,118 @@ public class Server {
      */
     public List<MenuItem> getAllMenuItems() throws IOException {
         return catalogStore.readFrom();
+    }
+
+    /**
+     * Retrieves all registered users in the system.
+     */
+    public HashMap<String, UserEntry> getAllUsers() throws IOException {
+        return userStore.readFrom();
+    }
+
+    /**
+     * Retrieves all orders in the system.
+     */
+    public List<OrderEntry> getAllOrders() throws IOException {
+        HashMap<Long, OrderEntry> store = orderStore.readFrom();
+        return new ArrayList<>(store.values());
+    }
+
+    /**
+     * Retrieves orders awaiting rider pickup that are unassigned or assigned to this rider.
+     */
+    public List<OrderEntry> getAvailableDeliveriesForRider(long riderUuid) throws IOException {
+        HashMap<Long, OrderEntry> store = orderStore.readFrom();
+        return store.values().stream()
+                .filter(entry -> entry != null
+                        && entry.status == Order.Status.DRIVER_ASSIGNMENT
+                        && (entry.riderId == -1 || entry.riderId == riderUuid))
+                .toList();
+    }
+
+    /**
+     * Rider accepts a delivery order, assigning themselves and moving status to DELIVERY.
+     */
+    public boolean acceptDelivery(long riderUuid, long orderId)
+            throws IOException, OrderAlreadyCancelledException {
+        HashMap<Long, OrderEntry> store = orderStore.readFrom();
+        OrderEntry entry = store.get(orderId);
+        if (entry == null) {
+            return false;
+        }
+        if (entry.status == Order.Status.CANCELLED) {
+            throw new OrderAlreadyCancelledException("");
+        }
+        if (entry.status != Order.Status.DRIVER_ASSIGNMENT) {
+            return false;
+        }
+        entry.riderId = riderUuid;
+        entry.status = Order.Status.DELIVERY;
+        entry.lastStateUpdateId = riderUuid;
+        orderStore.writeTo(store);
+        return true;
+    }
+
+    /**
+     * Rider rejects an assigned delivery order, unassigning themselves.
+     */
+    public boolean rejectDelivery(long riderUuid, long orderId) throws IOException {
+        HashMap<Long, OrderEntry> store = orderStore.readFrom();
+        OrderEntry entry = store.get(orderId);
+        if (entry == null || entry.status != Order.Status.DRIVER_ASSIGNMENT) {
+            return false;
+        }
+        if (entry.riderId == riderUuid) {
+            entry.riderId = -1;
+            entry.lastStateUpdateId = riderUuid;
+            orderStore.writeTo(store);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Updates a user's password after verifying their current password.
+     */
+    public void updatePassword(String username, String currentPass, String newPass, String confirmPass)
+            throws InvalidCredentialsException, UnlikeValidationPasswordException, IOException {
+        assert username != null && currentPass != null && newPass != null && confirmPass != null;
+        if (!newPass.equals(confirmPass)) {
+            throw new UnlikeValidationPasswordException("");
+        }
+        HashMap<String, UserEntry> store = userStore.readFrom();
+        UserEntry entry = store.get(username);
+        if (entry == null) {
+            throw new InvalidCredentialsException("");
+        }
+        String currentHash = Base64.getEncoder().encodeToString(md.digest(currentPass.getBytes(StandardCharsets.UTF_8)));
+        if (!entry.hashedPassword.equals(currentHash)) {
+            throw new InvalidCredentialsException("");
+        }
+        entry.hashedPassword = Base64.getEncoder().encodeToString(md.digest(newPass.getBytes(StandardCharsets.UTF_8)));
+        userStore.writeTo(store);
+    }
+
+    /**
+     * Updates a user's username in the user store.
+     */
+    public void updateUsername(String oldUsername, String newUsername)
+            throws NoSuchUserException, UserAlreadyExistsException, IOException {
+        assert oldUsername != null && newUsername != null;
+        HashMap<String, UserEntry> store = userStore.readFrom();
+        UserEntry entry = store.get(oldUsername);
+        if (entry == null) {
+            throw new NoSuchUserException("");
+        }
+        if (oldUsername.equals(newUsername)) {
+            return;
+        }
+        if (store.containsKey(newUsername)) {
+            throw new UserAlreadyExistsException("");
+        }
+        store.remove(oldUsername);
+        entry.username = newUsername;
+        store.put(newUsername, entry);
+        userStore.writeTo(store);
     }
 }

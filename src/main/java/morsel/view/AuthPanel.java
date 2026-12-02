@@ -33,9 +33,6 @@ public class AuthPanel extends JPanel {
         cardLayout = new CardLayout();
         cardPanel = new JPanel(cardLayout);
         
-        createLoginPanel();
-        createRegisterPanel();
-        
         cardPanel.add(createLoginPanel(), "LOGIN");
         cardPanel.add(createRegisterPanel(), "REGISTER");
         

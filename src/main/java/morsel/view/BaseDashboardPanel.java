@@ -118,6 +118,9 @@ public abstract class BaseDashboardPanel extends JPanel {
      * Get display name for the actor.
      */
     protected String getActorDisplayName() {
+        if (actor != null && actor.getUsername() != null && !actor.getUsername().isBlank()) {
+            return actor.getUsername();
+        }
         return "User";
     }
     
