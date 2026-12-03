@@ -1,6 +1,7 @@
 package morsel;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.FlatLaf;
 import morsel.controller.Server;
 import morsel.controller.Client;
 
@@ -10,7 +11,11 @@ import java.security.NoSuchAlgorithmException;
 
 public class Main {
     public static void main(String[] args) {
-        FlatLightLaf.setup(); // Must-call.
+        // Register Morsel custom theme properties
+        FlatLaf.registerCustomDefaultsSource("themes");
+
+        // Start with Morsel Light Mode
+        FlatLightLaf.setup();
 
         // Client-Server model separation.
         Server server = new Server();
