@@ -1,5 +1,6 @@
 package morsel.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import morsel.model.actors.Actor;
 
 import javax.swing.*;
@@ -38,6 +39,7 @@ public class ProfilePanel extends JPanel {
 
     private void createHeader() {
         JPanel headerPanel = new JPanel(new BorderLayout());
+        headerPanel.setOpaque(false);
         headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 30, 0));
 
         JLabel titleLabel = new JLabel("Profile Settings");
@@ -45,19 +47,22 @@ public class ProfilePanel extends JPanel {
         headerPanel.add(titleLabel, BorderLayout.WEST);
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actionPanel.setOpaque(false);
 
         JButton backButton = new JButton("Back to Dashboard");
         backButton.addActionListener(e -> onBack.run());
         actionPanel.add(backButton);
 
         JButton logoutButton = new JButton("Logout");
+        logoutButton.putClientProperty(FlatClientProperties.STYLE,
+                "background: $Actions.Red; foreground: #ffffff; font: bold");
         logoutButton.addActionListener(e -> {
             int confirm = JOptionPane.showConfirmDialog(
-                this,
-                "Are you sure you want to logout?",
-                "Logout",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.QUESTION_MESSAGE
+                    this,
+                    "Are you sure you want to logout?",
+                    "Logout",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE
             );
             if (confirm == JOptionPane.YES_OPTION) {
                 onLogout.run();
@@ -71,116 +76,181 @@ public class ProfilePanel extends JPanel {
 
     private void createContent() {
         JPanel contentPanel = new JPanel(new GridBagLayout());
-        contentPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+        contentPanel.setOpaque(false);
 
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(15, 20, 15, 20);
+        gbc.gridx = 0;
         gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.anchor = GridBagConstraints.WEST;
+        gbc.weightx = 1.0;
+        gbc.insets = new Insets(0, 0, 25, 0);
 
         int row = 0;
 
-        // Username
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        contentPanel.add(new JLabel("Username:"), gbc);
+        // 1. User Info Card
+        gbc.gridy = row++;
+        contentPanel.add(createUserInfoCard(), gbc);
 
-        gbc.gridx = 1;
-        usernameField = new JTextField(20);
-        usernameField.setEditable(false);
-        usernameField.setText(actor.getUsername());
-        contentPanel.add(usernameField, gbc);
-        row++;
-
-        // Role
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        contentPanel.add(new JLabel("Role:"), gbc);
-
-        gbc.gridx = 1;
-        String[] roles = {"ADMIN", "CUSTOMER", "MERCHANT", "RIDER"};
-        roleField = new JComboBox<>(roles);
-        roleField.setSelectedItem(actor.getRole().toString());
-        roleField.setEnabled(false);
-        contentPanel.add(roleField, gbc);
-        row++;
-
-        // UUID
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        contentPanel.add(new JLabel("User ID:"), gbc);
-
-        gbc.gridx = 1;
-        uuidField = new JTextField(20);
-        uuidField.setEditable(false);
-        uuidField.setText(String.valueOf(actor.getUuid()));
-        contentPanel.add(uuidField, gbc);
-        row++;
-
-        // Separator
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        gbc.gridwidth = 2;
-        contentPanel.add(new JSeparator(), gbc);
-        row++;
-
-        gbc.gridwidth = 1;
-
-        // Stats based on role
-        if (actor.getRole() == Actor.Role.CUSTOMER) {
-            gbc.gridx = 0;
-            gbc.gridy = row;
-            contentPanel.add(new JLabel("Total Orders:"), gbc);
-
-            gbc.gridx = 1;
-            totalOrdersLabel = new JLabel("0");
-            contentPanel.add(totalOrdersLabel, gbc);
-            row++;
-        } else if (actor.getRole() == Actor.Role.MERCHANT) {
-            gbc.gridx = 0;
-            gbc.gridy = row;
-            contentPanel.add(new JLabel("Restaurant Name:"), gbc);
-
-            gbc.gridx = 1;
-            restaurantNameLabel = new JLabel(actor.getUsername() != null ? actor.getUsername() : "My Restaurant");
-            contentPanel.add(restaurantNameLabel, gbc);
-            row++;
-
-            gbc.gridx = 0;
-            gbc.gridy = row;
-            contentPanel.add(new JLabel("Menu Items:"), gbc);
-
-            gbc.gridx = 1;
-            menuItemsLabel = new JLabel("0");
-            contentPanel.add(menuItemsLabel, gbc);
-            row++;
-        } else if (actor.getRole() == Actor.Role.RIDER) {
-            gbc.gridx = 0;
-            gbc.gridy = row;
-            contentPanel.add(new JLabel("Deliveries Completed:"), gbc);
-
-            gbc.gridx = 1;
-            deliveriesCompletedLabel = new JLabel("0");
-            contentPanel.add(deliveriesCompletedLabel, gbc);
-            row++;
+        // 2. Role-Specific Stats Card
+        JPanel statsCard = createRoleStatsCard();
+        if (statsCard != null) {
+            gbc.gridy = row++;
+            contentPanel.add(statsCard, gbc);
         }
 
-        // Action buttons
-        gbc.gridx = 0;
-        gbc.gridy = row;
-        gbc.gridwidth = 2;
+        // 3. Action buttons (same layout as original)
+        gbc.gridy = row++;
         gbc.fill = GridBagConstraints.NONE;
         gbc.anchor = GridBagConstraints.CENTER;
+        gbc.insets = new Insets(10, 0, 0, 0);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 0));
+        buttonPanel.setOpaque(false);
+
         editProfileButton = new JButton("Edit Profile");
+        editProfileButton.putClientProperty(FlatClientProperties.STYLE,
+                "background: $Component.accentColor; foreground: #ffffff; font: bold");
         changePasswordButton = new JButton("Change Password");
 
         buttonPanel.add(editProfileButton);
         buttonPanel.add(changePasswordButton);
         contentPanel.add(buttonPanel, gbc);
 
+        // Push content to the top while keeping full width
+        gbc.gridy = row;
+        gbc.weighty = 1.0;
+        contentPanel.add(Box.createVerticalGlue(), gbc);
+
         add(contentPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createCardContainer(String sectionTitle) {
+        JPanel card = new JPanel(new GridBagLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(25, 30, 25, 30));
+        card.putClientProperty(FlatClientProperties.STYLE,
+                "arc: 16; background: $TextField.background; border: 1,1,1,1, $Component.borderColor, 1, 16");
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.gridwidth = 2;
+        gbc.anchor = GridBagConstraints.WEST;
+        gbc.insets = new Insets(0, 20, 15, 20);
+
+        JLabel titleLabel = new JLabel(sectionTitle);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        titleLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
+        card.add(titleLabel, gbc);
+
+        return card;
+    }
+
+    private JPanel createUserInfoCard() {
+        JPanel card = createCardContainer("Account Information");
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(15, 20, 15, 20);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.WEST;
+
+        // Username
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.weightx = 0.0;
+        card.add(new JLabel("Username:"), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 1.0;
+        usernameField = new JTextField(20);
+        usernameField.setEditable(false);
+        usernameField.setText(actor.getUsername());
+        card.add(usernameField, gbc);
+
+        // Role
+        gbc.gridx = 0;
+        gbc.gridy = 2;
+        gbc.weightx = 0.0;
+        card.add(new JLabel("Role:"), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 1.0;
+        String[] roles = {"ADMIN", "CUSTOMER", "MERCHANT", "RIDER"};
+        roleField = new JComboBox<>(roles);
+        roleField.setSelectedItem(actor.getRole().toString());
+        roleField.setEnabled(false);
+        card.add(roleField, gbc);
+
+        // UUID
+        gbc.gridx = 0;
+        gbc.gridy = 3;
+        gbc.weightx = 0.0;
+        card.add(new JLabel("User ID:"), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 1.0;
+        uuidField = new JTextField(20);
+        uuidField.setEditable(false);
+        uuidField.setText(String.valueOf(actor.getUuid()));
+        card.add(uuidField, gbc);
+
+        return card;
+    }
+
+    private JPanel createRoleStatsCard() {
+        Actor.Role role = actor.getRole();
+        if (role != Actor.Role.CUSTOMER && role != Actor.Role.MERCHANT && role != Actor.Role.RIDER) {
+            return null;
+        }
+
+        JPanel card = createCardContainer("Activity & Statistics");
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(15, 20, 15, 20);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.WEST;
+
+        if (role == Actor.Role.CUSTOMER) {
+            gbc.gridx = 0;
+            gbc.gridy = 1;
+            gbc.weightx = 0.0;
+            card.add(new JLabel("Total Orders:"), gbc);
+
+            gbc.gridx = 1;
+            gbc.weightx = 1.0;
+            totalOrdersLabel = new JLabel("0");
+            card.add(totalOrdersLabel, gbc);
+        } else if (role == Actor.Role.MERCHANT) {
+            gbc.gridx = 0;
+            gbc.gridy = 1;
+            gbc.weightx = 0.0;
+            card.add(new JLabel("Restaurant Name:"), gbc);
+
+            gbc.gridx = 1;
+            gbc.weightx = 1.0;
+            restaurantNameLabel = new JLabel(actor.getUsername() != null ? actor.getUsername() : "My Restaurant");
+            card.add(restaurantNameLabel, gbc);
+
+            gbc.gridx = 0;
+            gbc.gridy = 2;
+            gbc.weightx = 0.0;
+            card.add(new JLabel("Menu Items:"), gbc);
+
+            gbc.gridx = 1;
+            gbc.weightx = 1.0;
+            menuItemsLabel = new JLabel("0");
+            card.add(menuItemsLabel, gbc);
+        } else if (role == Actor.Role.RIDER) {
+            gbc.gridx = 0;
+            gbc.gridy = 1;
+            gbc.weightx = 0.0;
+            card.add(new JLabel("Deliveries Completed:"), gbc);
+
+            gbc.gridx = 1;
+            gbc.weightx = 1.0;
+            deliveriesCompletedLabel = new JLabel("0");
+            card.add(deliveriesCompletedLabel, gbc);
+        }
+
+        return card;
     }
 
     public JButton getEditProfileButton() {
