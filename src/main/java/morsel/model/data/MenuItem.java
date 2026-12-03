@@ -4,6 +4,7 @@ package morsel.model.data;
  * Represents a menu item in the catalog.
  */
 public class MenuItem {
+    private long itemId;
     private String name;
     private String description;
     private double price;
@@ -19,6 +20,14 @@ public class MenuItem {
         this.price = price;
         this.merchantId = merchantId;
         this.category = category;
+    }
+
+    public long getItemId() {
+        return itemId;
+    }
+
+    public void setItemId(long itemId) {
+        this.itemId = itemId;
     }
     
     public String getName() {
