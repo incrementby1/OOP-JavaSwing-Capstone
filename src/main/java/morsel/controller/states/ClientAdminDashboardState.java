@@ -31,6 +31,7 @@ public class ClientAdminDashboardState extends ClientState {
     }
     
     private void setupEventListeners() {
+<<<<<<< Updated upstream
         dashboardPanel.getRefreshUsersButton().addActionListener(e -> {
             refreshUsers();
         });
@@ -42,6 +43,10 @@ public class ClientAdminDashboardState extends ClientState {
         dashboardPanel.getRefreshRidersButton().addActionListener(e -> {
             dashboardPanel.refreshActiveRiders();
         });
+=======
+        dashboardPanel.getRefreshUsersButton().addActionListener(e -> refreshUsers(true));
+        dashboardPanel.getRefreshOrdersButton().addActionListener(e -> refreshOrders(true));
+>>>>>>> Stashed changes
     }
     
     private void refreshUsers() {

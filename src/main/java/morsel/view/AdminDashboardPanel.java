@@ -17,12 +17,29 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     private JTextArea ordersTextArea;
     private JButton refreshUsersButton;
     private JButton refreshOrdersButton;
+<<<<<<< Updated upstream
     private JButton refreshRidersButton;
     private JLabel activeRidersLabel;
     
+=======
+    private JLabel totalUsersLabel;
+    private JLabel totalOrdersLabel;
+    private JLabel activeRidersLabel;
+    private JLabel activeMerchantsLabel;
+
+    private Timer riderRefreshTimer;
+
+>>>>>>> Stashed changes
     public AdminDashboardPanel(Actor admin, Runnable onLogout, Runnable onProfile, Server server) {
         super(admin, onLogout, onProfile);
         this.server = server;
+
+        // Immediately retrieve the current rider count
+        refreshActiveRiders();
+
+        // Automatically refresh every 3 seconds
+        riderRefreshTimer = new Timer(3000, e -> refreshActiveRiders());
+        riderRefreshTimer.start();
     }
     
     @Override
@@ -108,11 +125,17 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         activeRidersLabel = new JLabel("Active Riders: 0");
         systemInfoPanel.add(activeRidersLabel, gbc);
         gbc.gridy++;
+<<<<<<< Updated upstream
         refreshRidersButton = new JButton("Refresh Active Riders");
         systemInfoPanel.add(refreshRidersButton, gbc);
         gbc.gridy++;
         systemInfoPanel.add(new JLabel("Active Merchants: 0"), gbc);
         
+=======
+        activeMerchantsLabel = new JLabel("Active Merchants: 0");
+        systemInfoPanel.add(activeMerchantsLabel, gbc);
+
+>>>>>>> Stashed changes
         systemPanel.add(systemInfoPanel, BorderLayout.CENTER);
         
         tabbedPane.addTab("System", systemPanel);
@@ -151,21 +174,42 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             int count = server.getActiveRiders().size();
             activeRidersLabel.setText("Active Riders: " + count);
         } catch (IOException e) {
+<<<<<<< Updated upstream
             JOptionPane.showMessageDialog(
                     this,
                     "Failed to retrieve active riders: " + e.getMessage(),
                     "Error",
                     JOptionPane.ERROR_MESSAGE
+=======
+            System.err.println(
+                    "Failed to retrieve active riders: " + e.getMessage()
+>>>>>>> Stashed changes
             );
         }
     }
 
+<<<<<<< Updated upstream
     /**
      * Returns the button used to refresh the active rider count.
      *
      * @return The active rider refresh button.
      */
     
+=======
+    public void setSystemStats(int totalUsers, int totalOrders, int activeMerchants) {
+        totalUsersLabel.setText("Total Users: " + totalUsers);
+        totalOrdersLabel.setText("Total Orders: " + totalOrders);
+        activeMerchantsLabel.setText("Active Merchants: " + activeMerchants);
+    }
+
+    public void stopRiderRefreshTimer() {
+        if (riderRefreshTimer != null) {
+            riderRefreshTimer.stop();
+            riderRefreshTimer = null;
+        }
+    }
+
+>>>>>>> Stashed changes
     public void setUsersText(String text) {
         usersTextArea.setText(text);
     }
@@ -181,6 +225,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     public JButton getRefreshOrdersButton() {
         return refreshOrdersButton;
     }
+<<<<<<< Updated upstream
 
     public JButton getRefreshRidersButton() { return refreshRidersButton; }
+=======
+>>>>>>> Stashed changes
 }
