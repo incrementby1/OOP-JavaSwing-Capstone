@@ -53,6 +53,8 @@ public class ProfilePanel extends JPanel {
         backButton.addActionListener(e -> onBack.run());
         actionPanel.add(backButton);
 
+        actionPanel.add(ThemeManager.createThemeToggleButton(this, null));
+
         JButton logoutButton = new JButton("Logout");
         logoutButton.putClientProperty(FlatClientProperties.STYLE,
                 "background: $Actions.Red; foreground: #ffffff; font: bold");
@@ -108,7 +110,7 @@ public class ProfilePanel extends JPanel {
 
         editProfileButton = new JButton("Edit Profile");
         editProfileButton.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: #ffffff; font: bold");
+                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold");
         changePasswordButton = new JButton("Change Password");
 
         buttonPanel.add(editProfileButton);
@@ -127,7 +129,7 @@ public class ProfilePanel extends JPanel {
         JPanel card = new JPanel(new GridBagLayout());
         card.setBorder(BorderFactory.createEmptyBorder(25, 30, 25, 30));
         card.putClientProperty(FlatClientProperties.STYLE,
-                "arc: 16; background: $TextField.background; border: 1,1,1,1, $Component.borderColor, 1, 16");
+                "arc: 16; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 16");
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
@@ -138,7 +140,7 @@ public class ProfilePanel extends JPanel {
 
         JLabel titleLabel = new JLabel(sectionTitle);
         titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        titleLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
+        titleLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
         card.add(titleLabel, gbc);
 
         return card;

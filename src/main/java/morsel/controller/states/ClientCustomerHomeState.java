@@ -8,10 +8,12 @@ import morsel.model.data.OrderEntry;
 import morsel.model.exceptions.EmptyCartException;
 import morsel.model.exceptions.OrderAlreadyCancelledException;
 import morsel.view.CustomerDashboardPanel;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +63,11 @@ public class ClientCustomerHomeState extends ClientState {
         });
 
         dashboardPanel.getSearchButton().addActionListener(e -> {
+            refreshMenu(dashboardPanel.getSearchQuery());
+            dashboardPanel.showMenuTab();
+        });
+
+        dashboardPanel.getSearchField().addActionListener(e -> {
             refreshMenu(dashboardPanel.getSearchQuery());
             dashboardPanel.showMenuTab();
         });
@@ -234,7 +241,15 @@ public class ClientCustomerHomeState extends ClientState {
             return;
         }
 
-        dashboardPanel.showOrderDetails(currentOrders.get(row));
+        dashboardPanel.showOrderDetails(currentOrders.get(row), loadUserDisplayMap());
+    }
+
+    private Map<Long, String> loadUserDisplayMap() {
+        try {
+            return UiComponents.buildUserDisplayMap(client.server.getAllUsers());
+        } catch (IOException ex) {
+            return Collections.emptyMap();
+        }
     }
 
     private void checkout() {
@@ -315,14 +330,26 @@ public class ClientCustomerHomeState extends ClientState {
         OrderEntry entry = currentOrders.get(row);
 
         if (entry.status == Order.Status.DELIVERED
-                || entry.status == Order.Status.RECEIVED) {
+                || entry.status == Order.Status.RECEIVED
+                || entry.status == Order.Status.CANCELLED) {
 
             JOptionPane.showMessageDialog(
                     dashboardPanel,
-                    "Delivered or received orders cannot be cancelled.",
+                    "Orders with status " + entry.status + " cannot be cancelled.",
                     "Orders",
                     JOptionPane.WARNING_MESSAGE
             );
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                dashboardPanel,
+                "Are you sure you want to cancel Order #" + entry.orderId + "?",
+                "Cancel Order",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE
+        );
+        if (confirm != JOptionPane.YES_OPTION) {
             return;
         }
 
@@ -494,7 +521,7 @@ public class ClientCustomerHomeState extends ClientState {
                 }
             }
 
-            dashboardPanel.setMenuItems(displayedMenuItems);
+            dashboardPanel.setMenuItems(displayedMenuItems, loadUserDisplayMap());
 
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(
@@ -536,6 +563,7 @@ public class ClientCustomerHomeState extends ClientState {
 
     @Override
     public void onResume() {
+        dashboardPanel.refreshUserDisplay();
         refreshOrders(false);
         refreshMenu(dashboardPanel.getSearchQuery());
         updateCartView();

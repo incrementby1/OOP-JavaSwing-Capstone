@@ -1,5 +1,6 @@
 package morsel.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import morsel.model.actors.Customer;
 import morsel.model.data.MenuItem;
 import morsel.model.data.Order;
@@ -9,10 +10,10 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public class CustomerDashboardPanel extends BaseDashboardPanel {
 
@@ -91,6 +92,8 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
         ordersTable = new JTable(ordersTableModel);
         ordersTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        ordersTable.setRowHeight(32);
+        ordersTable.getColumnModel().getColumn(1).setCellRenderer(UiComponents.createStatusBadgeRenderer());
 
         ordersPanel.add(
                 new JScrollPane(ordersTable),
@@ -128,6 +131,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         );
 
         searchField = new JTextField(16);
+        searchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search dishes, descriptions, or categories");
         searchButton = new JButton("Search");
         clearSearchButton = new JButton("Clear");
         refreshButton = new JButton("Refresh");
@@ -147,7 +151,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         menuPanel.add(menuTopPanel, BorderLayout.NORTH);
 
         String[] menuColumns = {
-                "Image", "Name", "Description", "Price", "Category"
+                "Image", "Name", "Merchant", "Description", "Price", "Category"
         };
 
         menuTableModel = new DefaultTableModel(menuColumns, 0) {
@@ -164,15 +168,10 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
         menuTable = new JTable(menuTableModel);
         menuTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        menuTable.setRowHeight(75);
+        menuTable.setRowHeight(60);
 
-        menuTable.getColumnModel()
-                .getColumn(0)
-                .setPreferredWidth(85);
-
-        menuTable.getColumnModel()
-                .getColumn(0)
-                .setMaxWidth(100);
+        menuTable.getColumnModel().getColumn(0).setPreferredWidth(70);
+        menuTable.getColumnModel().getColumn(0).setMaxWidth(84);
 
         menuTable.getColumnModel()
                 .getColumn(0)
@@ -291,68 +290,6 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         return mainPanel;
     }
 
-    /**
-     * Loads menu images from src/main/resources/menu-images.
-     */
-    private ImageIcon loadMenuImage(String imagePath) {
-        if (imagePath == null || imagePath.isBlank()) {
-            return null;
-        }
-
-        try {
-            String cleanPath = imagePath.replace("\\", "/");
-
-            if (cleanPath.startsWith("resources/")) {
-                cleanPath = cleanPath.substring("resources/".length());
-            }
-
-            if (cleanPath.startsWith("src/main/resources/")) {
-                cleanPath = cleanPath.substring(
-                        "src/main/resources/".length()
-                );
-            }
-
-            while (cleanPath.startsWith("/")) {
-                cleanPath = cleanPath.substring(1);
-            }
-
-            Path resourcesDirectory = Path.of(
-                    "src", "main", "resources"
-            ).toAbsolutePath().normalize();
-
-            Path imageFile = resourcesDirectory
-                    .resolve(cleanPath)
-                    .normalize();
-
-            if (!imageFile.startsWith(resourcesDirectory)
-                    || !Files.isRegularFile(imageFile)) {
-                return null;
-            }
-
-            ImageIcon originalIcon = new ImageIcon(imageFile.toString());
-
-            if (originalIcon.getIconWidth() <= 0) {
-                return null;
-            }
-
-            Image scaledImage = originalIcon.getImage()
-                    .getScaledInstance(
-                            65,
-                            65,
-                            Image.SCALE_SMOOTH
-                    );
-
-            return new ImageIcon(scaledImage);
-
-        } catch (Exception ex) {
-            System.err.println(
-                    "Could not load menu image " + imagePath
-                            + ": " + ex.getMessage()
-            );
-            return null;
-        }
-    }
-
     public void setOrders(List<OrderEntry> orders) {
         ordersTableModel.setRowCount(0);
 
@@ -372,9 +309,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
             ordersTableModel.addRow(new Object[]{
                     "#" + entry.orderId,
-                    entry.status != null
-                            ? entry.status.name()
-                            : "UNKNOWN",
+                    entry.status != null ? entry.status.name() : "UNKNOWN",
                     itemCount + " item(s)",
                     String.format("$%.2f", total)
             });
@@ -382,13 +317,19 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
     }
 
     public void setMenuItems(List<MenuItem> items) {
+        setMenuItems(items, Collections.emptyMap());
+    }
+
+    public void setMenuItems(List<MenuItem> items, Map<Long, String> merchantNames) {
         menuTableModel.setRowCount(0);
         displayedMenuItems = new ArrayList<>(items);
 
         for (MenuItem item : displayedMenuItems) {
+            String merchantLabel = UiComponents.formatUserReference(item.getMerchantId(), merchantNames);
             menuTableModel.addRow(new Object[]{
-                    loadMenuImage(item.getImagePath()),
+                    ImageUtils.loadThumbnail(item.getImagePath(), 48, 48),
                     item.getName(),
+                    merchantLabel,
                     item.getDescription(),
                     String.format("$%.2f", item.getPrice()),
                     item.getCategory()
@@ -510,56 +451,15 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
     }
 
     public void showOrderDetails(OrderEntry entry) {
-        if (entry == null) {
-            return;
-        }
+        showOrderDetails(entry, Collections.emptyMap());
+    }
 
-        StringBuilder details = new StringBuilder();
+    public void showOrderDetails(OrderEntry entry, Map<Long, String> userNames) {
+        UiComponents.showOrderDetailsDialog(this, entry, userNames);
+    }
 
-        details.append("Order ID: #")
-                .append(entry.orderId)
-                .append("\n");
-
-        details.append("Status: ")
-                .append(entry.status != null
-                        ? entry.status.name()
-                        : "UNKNOWN")
-                .append("\n");
-
-        if (entry.order != null) {
-            details.append("Total: $")
-                    .append(String.format("%.2f", entry.order.totalPrice))
-                    .append("\n\n");
-
-            details.append("Items:\n");
-
-            if (entry.order.items != null) {
-                for (Order.LineItem item : entry.order.items) {
-                    details.append(item.name)
-                            .append(" x ")
-                            .append(item.quantity)
-                            .append(" — $")
-                            .append(String.format("%.2f", item.subtotal()))
-                            .append("\n");
-                }
-            }
-        }
-
-        JTextArea detailsArea = new JTextArea(details.toString());
-        detailsArea.setEditable(false);
-        detailsArea.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        detailsArea.setCaretPosition(0);
-        detailsArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        JScrollPane scrollPane = new JScrollPane(detailsArea);
-        scrollPane.setPreferredSize(new Dimension(380, 280));
-
-        JOptionPane.showMessageDialog(
-                this,
-                scrollPane,
-                "Order Details",
-                JOptionPane.INFORMATION_MESSAGE
-        );
+    public JTextField getSearchField() {
+        return searchField;
     }
 
     public JButton getRefreshButton() {

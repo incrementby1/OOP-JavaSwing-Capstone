@@ -7,7 +7,9 @@ import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
 import morsel.model.exceptions.NoSuchOrderException;
 import morsel.model.exceptions.OrderAlreadyCancelledException;
+import morsel.view.ImageUtils;
 import morsel.view.MerchantDashboardPanel;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -16,7 +18,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public class ClientMerchantDashboardState extends ClientState {
 
@@ -45,6 +49,10 @@ public class ClientMerchantDashboardState extends ClientState {
             refreshOrders();
             refreshMenu();
         });
+
+        dashboardPanel.getViewOrderDetailsButton().addActionListener(
+                e -> viewSelectedOrderDetails()
+        );
 
         dashboardPanel.getMarkPreparingButton().addActionListener(
                 e -> updateSelectedOrderStatus(Order.Status.PREPARING, false)
@@ -141,6 +149,29 @@ public class ClientMerchantDashboardState extends ClientState {
         }
 
         OrderEntry entry = currentOrders.get(row);
+        if (!Order.isValidTransition(entry.status, newStatus)) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Cannot move order #" + entry.orderId + " from " + entry.status + " to " + newStatus + ".",
+                    "Invalid Transition",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        if (newStatus == Order.Status.CANCELLED) {
+            int confirm = JOptionPane.showConfirmDialog(
+                    dashboardPanel,
+                    "Are you sure you want to cancel Order #" + entry.orderId + "?",
+                    "Cancel Order",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+            if (confirm != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+
         long merchantId = dashboardPanel.getMerchant().getUuid();
 
         try {
@@ -197,6 +228,7 @@ public class ClientMerchantDashboardState extends ClientState {
         JTextField categoryField = new JTextField(20);
 
         JLabel imageLabel = new JLabel("No image selected");
+        JLabel previewLabel = new JLabel(ImageUtils.getPlaceholderIcon(48, 48));
         JButton chooseImageButton = new JButton("Choose Image");
         File[] selectedImage = new File[1];
 
@@ -206,6 +238,7 @@ public class ClientMerchantDashboardState extends ClientState {
             if (file != null) {
                 selectedImage[0] = file;
                 imageLabel.setText(file.getName());
+                previewLabel.setIcon(ImageUtils.loadThumbnail(file.getAbsolutePath(), 48, 48));
             }
         });
 
@@ -222,9 +255,10 @@ public class ClientMerchantDashboardState extends ClientState {
         panel.add(categoryField);
 
         panel.add(new JLabel("Food Image (optional):"));
-        JPanel imagePanel = new JPanel(new BorderLayout(5, 0));
-        imagePanel.add(chooseImageButton, BorderLayout.WEST);
+        JPanel imagePanel = new JPanel(new BorderLayout(8, 0));
+        imagePanel.add(previewLabel, BorderLayout.WEST);
         imagePanel.add(imageLabel, BorderLayout.CENTER);
+        imagePanel.add(chooseImageButton, BorderLayout.EAST);
         panel.add(imagePanel);
 
         int result = JOptionPane.showConfirmDialog(
@@ -255,10 +289,10 @@ public class ClientMerchantDashboardState extends ClientState {
                 return;
             }
 
-            if (price < 0) {
+            if (!Double.isFinite(price) || price <= 0) {
                 JOptionPane.showMessageDialog(
                         dashboardPanel,
-                        "Price cannot be negative.",
+                        "Price must be a valid number greater than 0.",
                         "Error",
                         JOptionPane.ERROR_MESSAGE
                 );
@@ -346,8 +380,9 @@ public class ClientMerchantDashboardState extends ClientState {
         JLabel imageLabel = new JLabel(
                 existingImagePath == null || existingImagePath.isBlank()
                         ? "No image currently selected"
-                        : "Current image: " + existingImagePath
+                        : existingImagePath
         );
+        JLabel previewLabel = new JLabel(ImageUtils.loadThumbnail(existingImagePath, 48, 48));
 
         JButton chooseImageButton = new JButton("Replace Image");
         File[] selectedImage = new File[1];
@@ -357,7 +392,8 @@ public class ClientMerchantDashboardState extends ClientState {
 
             if (file != null) {
                 selectedImage[0] = file;
-                imageLabel.setText("New image: " + file.getName());
+                imageLabel.setText(file.getName());
+                previewLabel.setIcon(ImageUtils.loadThumbnail(file.getAbsolutePath(), 48, 48));
             }
         });
 
@@ -375,9 +411,10 @@ public class ClientMerchantDashboardState extends ClientState {
 
         panel.add(new JLabel("Food Image:"));
 
-        JPanel imagePanel = new JPanel(new BorderLayout(5, 0));
-        imagePanel.add(chooseImageButton, BorderLayout.WEST);
+        JPanel imagePanel = new JPanel(new BorderLayout(8, 0));
+        imagePanel.add(previewLabel, BorderLayout.WEST);
         imagePanel.add(imageLabel, BorderLayout.CENTER);
+        imagePanel.add(chooseImageButton, BorderLayout.EAST);
         panel.add(imagePanel);
 
         int result = JOptionPane.showConfirmDialog(
@@ -408,10 +445,10 @@ public class ClientMerchantDashboardState extends ClientState {
                 return;
             }
 
-            if (price < 0) {
+            if (!Double.isFinite(price) || price <= 0) {
                 JOptionPane.showMessageDialog(
                         dashboardPanel,
-                        "Price cannot be negative.",
+                        "Price must be a valid number greater than 0.",
                         "Error",
                         JOptionPane.ERROR_MESSAGE
                 );
@@ -516,7 +553,7 @@ public class ClientMerchantDashboardState extends ClientState {
                     client.server.getManagedOrders(userId)
             );
 
-            dashboardPanel.setOrders(currentOrders);
+            dashboardPanel.setOrders(currentOrders, loadUserDisplayMap());
             updateAnalytics();
 
         } catch (IOException ex) {
@@ -549,20 +586,29 @@ public class ClientMerchantDashboardState extends ClientState {
                 .mapToDouble(o -> o.order.totalPrice)
                 .sum();
 
-        String summary = String.format(
-                "Total Orders:     %d\n"
-                        + "Active Orders:    %d\n"
-                        + "Completed Orders: %d\n"
-                        + "Cancelled Orders: %d\n"
-                        + "Total Revenue:    $%.2f\n",
-                totalOrders,
-                active,
-                completed,
-                cancelled,
-                revenue
-        );
+        dashboardPanel.setAnalyticsMetrics(totalOrders, active, completed, cancelled, revenue);
+    }
 
-        dashboardPanel.setAnalyticsText(summary);
+    private void viewSelectedOrderDetails() {
+        int row = dashboardPanel.getSelectedOrderRow();
+        if (row < 0 || row >= currentOrders.size()) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Please select an order to view.",
+                    "Orders",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        UiComponents.showOrderDetailsDialog(dashboardPanel, currentOrders.get(row), loadUserDisplayMap());
+    }
+
+    private Map<Long, String> loadUserDisplayMap() {
+        try {
+            return UiComponents.buildUserDisplayMap(client.server.getAllUsers());
+        } catch (IOException ex) {
+            return Collections.emptyMap();
+        }
     }
 
     private void refreshMenu() {
@@ -614,6 +660,7 @@ public class ClientMerchantDashboardState extends ClientState {
 
     @Override
     public void onResume() {
+        dashboardPanel.refreshUserDisplay();
         refreshOrders();
         refreshMenu();
     }

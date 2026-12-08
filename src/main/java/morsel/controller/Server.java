@@ -398,6 +398,10 @@ public class Server {
             throw new IllegalStateException("");
         }
 
+        if (entry.status != status && !Order.isValidTransition(entry.status, status)) {
+            throw new IllegalStateException("Cannot change order status from " + entry.status + " to " + status + ".");
+        }
+
         entry.lastStateUpdateId = uuid;
         entry.status = status;
 
@@ -603,8 +607,9 @@ public class Server {
         String q = query.toLowerCase().trim();
 
         return all.stream()
-                .filter(item -> item.getName() != null
-                        && item.getName().toLowerCase().contains(q))
+                .filter(item -> (item.getName() != null && item.getName().toLowerCase().contains(q))
+                        || (item.getDescription() != null && item.getDescription().toLowerCase().contains(q))
+                        || (item.getCategory() != null && item.getCategory().toLowerCase().contains(q)))
                 .toList();
     }
 

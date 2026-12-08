@@ -2,7 +2,9 @@ package morsel.controller.states;
 
 import morsel.controller.Client;
 import morsel.model.actors.Actor;
+import morsel.model.data.OrderEntry;
 import morsel.view.AdminDashboardPanel;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
 
@@ -33,23 +35,41 @@ public class ClientAdminDashboardState extends ClientState {
 
     private void setupEventListeners() {
         dashboardPanel.getRefreshUsersButton()
-                .addActionListener(e -> refreshUsers());
+                .addActionListener(e -> refreshUsers(true));
 
         dashboardPanel.getRefreshOrdersButton()
-                .addActionListener(e -> refreshOrders());
+                .addActionListener(e -> refreshOrders(true));
+
+        dashboardPanel.getViewOrderDetailsButton()
+                .addActionListener(e -> viewSelectedOrderDetails());
     }
 
-    private void refreshUsers() {
+    private void viewSelectedOrderDetails() {
+        OrderEntry selected = dashboardPanel.getSelectedOrder();
+        if (selected == null) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Please select an order to view.",
+                    "Orders",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        UiComponents.showOrderDetailsDialog(dashboardPanel, selected, dashboardPanel.getLoadedUserNames());
+    }
+
+    private void refreshUsers(boolean showFeedback) {
         try {
             dashboardPanel.refreshUsers();
 
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Users refreshed successfully.",
-                    "Success",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
-
+            if (showFeedback) {
+                JOptionPane.showMessageDialog(
+                        dashboardPanel,
+                        "Users refreshed successfully.",
+                        "Success",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
+            }
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(
                     dashboardPanel,
@@ -60,17 +80,18 @@ public class ClientAdminDashboardState extends ClientState {
         }
     }
 
-    private void refreshOrders() {
+    private void refreshOrders(boolean showFeedback) {
         try {
             dashboardPanel.refreshOrders();
 
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Orders refreshed successfully.",
-                    "Success",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
-
+            if (showFeedback) {
+                JOptionPane.showMessageDialog(
+                        dashboardPanel,
+                        "Orders refreshed successfully.",
+                        "Success",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
+            }
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(
                     dashboardPanel,
@@ -96,8 +117,8 @@ public class ClientAdminDashboardState extends ClientState {
 
     @Override
     public void onEntry() {
-        refreshUsers();
-        refreshOrders();
+        refreshUsers(false);
+        refreshOrders(false);
         dashboardPanel.refreshActiveRiders();
         dashboardPanel.startRiderRefreshTimer();
     }
@@ -114,8 +135,9 @@ public class ClientAdminDashboardState extends ClientState {
 
     @Override
     public void onResume() {
-        refreshUsers();
-        refreshOrders();
+        dashboardPanel.refreshUserDisplay();
+        refreshUsers(false);
+        refreshOrders(false);
         dashboardPanel.refreshActiveRiders();
         dashboardPanel.startRiderRefreshTimer();
     }

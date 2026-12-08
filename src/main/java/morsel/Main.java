@@ -1,9 +1,8 @@
 package morsel;
 
-import com.formdev.flatlaf.FlatLightLaf;
-import com.formdev.flatlaf.FlatLaf;
-import morsel.controller.Server;
 import morsel.controller.Client;
+import morsel.controller.Server;
+import morsel.view.ThemeManager;
 
 import javax.swing.*;
 import java.io.IOException;
@@ -11,11 +10,8 @@ import java.security.NoSuchAlgorithmException;
 
 public class Main {
     public static void main(String[] args) {
-        // Register Morsel custom theme properties
-        FlatLaf.registerCustomDefaultsSource("themes");
-
-        // Start with Morsel Light Mode
-        FlatLightLaf.setup();
+        // Register Morsel custom theme properties and restore persisted Light/Dark preference
+        ThemeManager.initializeTheme();
 
         // Client-Server model separation.
         Server server = new Server();
@@ -24,11 +20,10 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             try {
                 server.run();
-            } catch (IOException | NoSuchAlgorithmException e){
+            } catch (IOException | NoSuchAlgorithmException e) {
                 System.err.printf("%s", e);
             }
         });
         SwingUtilities.invokeLater(client::run);
-
     }
 }

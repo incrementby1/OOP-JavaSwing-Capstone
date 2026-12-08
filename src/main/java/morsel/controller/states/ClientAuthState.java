@@ -247,6 +247,7 @@ public class ClientAuthState extends ClientState {
     
     @Override
     public void onResume() {
+        authPanel.syncThemeToggle();
         authPanel.showLoginPanel();
         authPanel.clearLoginFields();
         authPanel.requestFocus();

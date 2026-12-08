@@ -69,4 +69,21 @@ public class Order {
         }
         this.totalPrice = sum;
     }
+
+    /**
+     * Validates allowed forward status transitions in the order lifecycle.
+     */
+    public static boolean isValidTransition(Status from, Status to) {
+        if (from == null || to == null) {
+            return false;
+        }
+        return switch (from) {
+            case SENT -> to == Status.PREPARING || to == Status.DRIVER_ASSIGNMENT || to == Status.CANCELLED;
+            case PREPARING -> to == Status.DRIVER_ASSIGNMENT || to == Status.CANCELLED;
+            case DRIVER_ASSIGNMENT -> to == Status.DELIVERY || to == Status.CANCELLED;
+            case DELIVERY -> to == Status.DELIVERED || to == Status.CANCELLED;
+            case DELIVERED -> to == Status.RECEIVED;
+            case RECEIVED, CANCELLED -> false;
+        };
+    }
 }

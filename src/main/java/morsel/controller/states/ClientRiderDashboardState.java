@@ -6,11 +6,14 @@ import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
 import morsel.model.exceptions.OrderAlreadyCancelledException;
 import morsel.view.RiderDashboardPanel;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Rider dashboard state for the client application.
@@ -41,12 +44,23 @@ public class ClientRiderDashboardState extends ClientState {
 
     private void setupEventListeners() {
         dashboardPanel.getRefreshButton().addActionListener(e -> refreshDeliveries(true));
+        dashboardPanel.getViewAvailableDetailsButton().addActionListener(e -> viewAvailableDeliveryDetails());
         dashboardPanel.getAcceptButton().addActionListener(e -> acceptSelectedDelivery());
         dashboardPanel.getRejectButton().addActionListener(e -> rejectSelectedDelivery());
+        dashboardPanel.getViewCurrentDetailsButton().addActionListener(e -> viewCurrentDeliveryDetails());
         dashboardPanel.getMarkDeliveredButton().addActionListener(e -> markSelectedDelivered());
     }
 
     private void acceptSelectedDelivery() {
+        if (!dashboardPanel.isAvailable()) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Please go Online before accepting a delivery.",
+                    "Rider Offline",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
         int row = dashboardPanel.getSelectedAvailableRow();
         if (row < 0 || row >= availableDeliveries.size()) {
             JOptionPane.showMessageDialog(
@@ -161,8 +175,9 @@ public class ClientRiderDashboardState extends ClientState {
                     || o.status == Order.Status.CANCELLED)
                 .toList();
 
-            dashboardPanel.setAvailableDeliveries(availableDeliveries);
-            dashboardPanel.setCurrentDeliveries(currentDeliveries);
+            Map<Long, String> userNames = loadUserDisplayMap();
+            dashboardPanel.setAvailableDeliveries(availableDeliveries, userNames);
+            dashboardPanel.setCurrentDeliveries(currentDeliveries, userNames);
             dashboardPanel.setDeliveryHistory(deliveryHistory);
 
             if (showFeedback) {
@@ -180,6 +195,42 @@ public class ClientRiderDashboardState extends ClientState {
                 "Error",
                 JOptionPane.ERROR_MESSAGE
             );
+        }
+    }
+
+    private void viewAvailableDeliveryDetails() {
+        int row = dashboardPanel.getSelectedAvailableRow();
+        if (row < 0 || row >= availableDeliveries.size()) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Please select an available delivery to view.",
+                    "Deliveries",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        UiComponents.showOrderDetailsDialog(dashboardPanel, availableDeliveries.get(row), loadUserDisplayMap());
+    }
+
+    private void viewCurrentDeliveryDetails() {
+        int row = dashboardPanel.getSelectedCurrentRow();
+        if (row < 0 || row >= currentDeliveries.size()) {
+            JOptionPane.showMessageDialog(
+                    dashboardPanel,
+                    "Please select a current delivery to view.",
+                    "Deliveries",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        UiComponents.showOrderDetailsDialog(dashboardPanel, currentDeliveries.get(row), loadUserDisplayMap());
+    }
+
+    private Map<Long, String> loadUserDisplayMap() {
+        try {
+            return UiComponents.buildUserDisplayMap(client.server.getAllUsers());
+        } catch (IOException ex) {
+            return Collections.emptyMap();
         }
     }
 
@@ -216,6 +267,7 @@ public class ClientRiderDashboardState extends ClientState {
 
     @Override
     public void onResume() {
+        dashboardPanel.refreshUserDisplay();
         syncAvailability();
         refreshDeliveries(false);
     }

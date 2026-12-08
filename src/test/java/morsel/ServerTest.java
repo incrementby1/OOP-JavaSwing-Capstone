@@ -9,10 +9,16 @@ import morsel.model.data.OrderEntry;
 import morsel.model.data.UserEntry;
 import morsel.model.exceptions.InvalidCredentialsException;
 import morsel.model.exceptions.UserAlreadyExistsException;
+import morsel.view.ImageUtils;
+import morsel.view.ThemeManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -114,5 +120,96 @@ class ServerTest {
         assertTrue(server.updateOrderStatus(cust.uuid, entry.orderId, Order.Status.RECEIVED));
         assertEquals(Order.Status.RECEIVED, server.getOrderStatus(entry.orderId));
         assertEquals(1, server.getAllOrders().size());
+    }
+
+    @Test
+    void menuItemImagePathPersistsAndImageUtilsScalesWithFallback() throws Exception {
+        ImageUtils.clearCache();
+
+        File sourceImage = tempDir.resolve("sample.png").toFile();
+        BufferedImage img = new BufferedImage(120, 80, BufferedImage.TYPE_INT_RGB);
+        assertTrue(ImageIO.write(img, "png", sourceImage));
+
+        Path destDir = tempDir.resolve("images");
+        String storedPath = ImageUtils.copyToDirectory(sourceImage, destDir);
+
+        MenuItem item = new MenuItem("Ramen", "Rich tonkotsu broth", 13.50, 42L, "Noodles");
+        item.setImagePath(storedPath);
+        server.addMenuItem(item);
+
+        Server reloadedServer = new Server(tempDir.toString());
+        reloadedServer.run();
+        List<MenuItem> reloaded = reloadedServer.getMerchantMenu(42L);
+        assertEquals(1, reloaded.size());
+        assertEquals(storedPath, reloaded.get(0).getImagePath());
+
+        ImageIcon thumb = ImageUtils.loadThumbnail(storedPath, 48, 48);
+        assertNotNull(thumb);
+        assertEquals(48, thumb.getIconWidth());
+        assertEquals(48, thumb.getIconHeight());
+
+        ImageIcon fallbackNull = ImageUtils.loadThumbnail(null, 48, 48);
+        assertNotNull(fallbackNull);
+        assertEquals(48, fallbackNull.getIconWidth());
+
+        ImageIcon fallbackMissing = ImageUtils.loadThumbnail("nonexistent/missing.png", 48, 48);
+        assertNotNull(fallbackMissing);
+        assertEquals(48, fallbackMissing.getIconWidth());
+    }
+
+    @Test
+    void searchCatalogMatchesNameDescriptionAndCategory() throws Exception {
+        server.addMenuItem(new MenuItem("Spicy Wings", "Crispy buffalo glaze", 8.99, 10L, "Appetizer"));
+        server.addMenuItem(new MenuItem("Matcha Latte", "Creamy oat milk", 5.25, 10L, "Beverage"));
+
+        assertEquals(1, server.searchCatalog("buffalo").size());
+        assertEquals(1, server.searchCatalog("beverage").size());
+        assertEquals(1, server.searchCatalog("wings").size());
+        assertEquals(2, server.searchCatalog("").size());
+    }
+
+    @Test
+    void rejectsInvalidBackwardOrderTransitions() throws Exception {
+        server.registerCredentials("cust2", "pw", "pw", Actor.Role.CUSTOMER);
+        server.registerCredentials("merch2", "pw", "pw", Actor.Role.MERCHANT);
+        server.registerCredentials("rid2", "pw", "pw", Actor.Role.RIDER);
+
+        UserEntry cust = server.validateCredentials("cust2", "pw");
+        UserEntry merch = server.validateCredentials("merch2", "pw");
+        UserEntry rid = server.validateCredentials("rid2", "pw");
+
+        MenuItem item = new MenuItem("Taco", "Beef", 3.50, merch.uuid, "Main");
+        server.addMenuItem(item);
+
+        Order order = new Order();
+        order.addItem(item, 1);
+        OrderEntry entry = server.createOrder(order, merch.uuid, cust.uuid);
+
+        assertFalse(Order.isValidTransition(Order.Status.DELIVERED, Order.Status.PREPARING));
+        assertTrue(server.updateOrderStatus(merch.uuid, entry.orderId, Order.Status.DRIVER_ASSIGNMENT));
+        assertTrue(server.acceptDelivery(rid.uuid, entry.orderId));
+        assertTrue(server.updateOrderStatus(rid.uuid, entry.orderId, Order.Status.DELIVERED));
+
+        assertThrows(IllegalStateException.class, () ->
+                server.updateOrderStatus(merch.uuid, entry.orderId, Order.Status.PREPARING));
+        assertThrows(IllegalStateException.class, () ->
+                server.updateOrderStatus(cust.uuid, entry.orderId, Order.Status.CANCELLED));
+    }
+
+    @Test
+    void customLightAndDarkThemesLoadMorselDefaults() {
+        ThemeManager.initializeTheme();
+        assertTrue(ThemeManager.applyTheme(false, false));
+        assertFalse(ThemeManager.isDarkMode());
+        assertNotNull(UIManager.getColor("Morsel.sidebarBackground"));
+        assertNotNull(UIManager.getColor("Morsel.cardBackground"));
+
+        assertTrue(ThemeManager.applyTheme(true, false));
+        assertTrue(ThemeManager.isDarkMode());
+        assertNotNull(UIManager.getColor("Morsel.sidebarBackground"));
+        assertNotNull(UIManager.getColor("Morsel.status.successBg"));
+
+        // Restore light default after test
+        assertTrue(ThemeManager.applyTheme(false, false));
     }
 }

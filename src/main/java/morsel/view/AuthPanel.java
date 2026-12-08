@@ -28,22 +28,33 @@ public class AuthPanel extends JPanel {
     private JComboBox<String> registerRoleComboBox;
     private JButton registerButton;
     private JButton showLoginButton;
+    private JButton themeButton;
 
     public AuthPanel() {
-        setLayout(new GridBagLayout());
-        setBorder(BorderFactory.createEmptyBorder(40, 40, 40, 40));
+        setLayout(new BorderLayout());
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+
+        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        topBar.setOpaque(false);
+        themeButton = ThemeManager.createThemeToggleButton(this, null);
+        topBar.add(themeButton);
+        add(topBar, BorderLayout.NORTH);
+
+        JPanel centerWrapper = new JPanel(new GridBagLayout());
+        centerWrapper.setOpaque(false);
 
         cardLayout = new CardLayout();
         cardPanel = new JPanel(cardLayout);
 
         // Rounded card container styling via FlatLaf
         cardPanel.putClientProperty(FlatClientProperties.STYLE,
-                "arc: 20; background: lighten($Panel.background, 3%); border: 1,1,1,1, $Component.borderColor, 1, 20");
+                "arc: 20; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 20");
 
         cardPanel.add(createLoginPanel(), "LOGIN");
         cardPanel.add(createRegisterPanel(), "REGISTER");
 
-        add(cardPanel);
+        centerWrapper.add(cardPanel);
+        add(centerWrapper, BorderLayout.CENTER);
 
         // Start with login panel
         cardLayout.show(cardPanel, "LOGIN");
@@ -98,7 +109,7 @@ public class AuthPanel extends JPanel {
         loginButton.setPreferredSize(new Dimension(160, 40));
         loginButton.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_ROUND_RECT);
         loginButton.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: #ffffff; font: bold");
+                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold");
         loginPanel.add(loginButton, gbc);
 
         // Wire Enter-key submission on login fields
@@ -187,7 +198,7 @@ public class AuthPanel extends JPanel {
         registerButton.setPreferredSize(new Dimension(160, 40));
         registerButton.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_ROUND_RECT);
         registerButton.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: #ffffff; font: bold");
+                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold");
         registerPanel.add(registerButton, gbc);
 
         // Wire Enter-key submission on register fields
@@ -270,5 +281,9 @@ public class AuthPanel extends JPanel {
         registerPasswordField.setText("");
         registerConfirmPasswordField.setText("");
         registerUsernameField.requestFocus();
+    }
+
+    public void syncThemeToggle() {
+        ThemeManager.syncToggleButtonLabel(themeButton);
     }
 }

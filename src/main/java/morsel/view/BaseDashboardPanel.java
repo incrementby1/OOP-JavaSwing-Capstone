@@ -1,14 +1,10 @@
-
 package morsel.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import morsel.model.actors.Actor;
 
-import com.formdev.flatlaf.FlatLaf;
-import com.formdev.flatlaf.FlatLightLaf;
-import com.formdev.flatlaf.FlatDarkLaf;
-import morsel.view.RiderDashboardPanel;
-import java.awt.*;
 import javax.swing.*;
+import java.awt.*;
 
 /**
  * Base dashboard panel with common navigation sidebar.
@@ -22,9 +18,8 @@ public abstract class BaseDashboardPanel extends JPanel {
 
     private JPanel navigationPanel;
     private JPanel contentPanel;
-
-    // THEME SETTINGS
-    private boolean darkMode = false;
+    private JLabel welcomeLabel;
+    private JButton themeButton;
 
     public BaseDashboardPanel(Actor actor, Runnable onLogout, Runnable onProfile) {
         this.actor = actor;
@@ -40,22 +35,26 @@ public abstract class BaseDashboardPanel extends JPanel {
         navigationPanel = new JPanel();
         navigationPanel.setLayout(new BoxLayout(navigationPanel, BoxLayout.Y_AXIS));
         navigationPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
-        navigationPanel.setPreferredSize(new Dimension(200, 0));
-        navigationPanel.setBackground(UIManager.getColor("Panel.background"));
+        navigationPanel.setPreferredSize(new Dimension(210, 0));
+        navigationPanel.putClientProperty(
+                FlatClientProperties.STYLE,
+                "background: $Morsel.sidebarBackground; border: 0,0,0,1, $Component.borderColor"
+        );
 
         // Welcome label
-        JLabel welcomeLabel = new JLabel("Welcome, " + getActorDisplayName());
+        welcomeLabel = new JLabel("Welcome, " + getActorDisplayName());
         welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
         welcomeLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         navigationPanel.add(welcomeLabel);
-        navigationPanel.add(Box.createVerticalStrut(30));
+        navigationPanel.add(Box.createVerticalStrut(10));
 
         // Role label
         JLabel roleLabel = new JLabel("Role: " + actor.getRole().toString());
-        roleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        roleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        roleLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
         roleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         navigationPanel.add(roleLabel);
-        navigationPanel.add(Box.createVerticalStrut(40));
+        navigationPanel.add(Box.createVerticalStrut(32));
 
         // Dashboard button
         JButton dashboardButton = new JButton("Dashboard");
@@ -92,13 +91,16 @@ public abstract class BaseDashboardPanel extends JPanel {
         });
         navigationPanel.add(logoutButton);
 
-        // THEME TOGGLE BUTTON
-        navigationPanel.add(Box.createVerticalStrut(10));
+        navigationPanel.add(Box.createVerticalGlue());
 
-        JButton themeButton = createThemeToggle();
+        // Theme toggle button synced with ThemeManager
+        themeButton = ThemeManager.createThemeToggleButton(this, () -> {
+            onThemeChanged();
+            revalidate();
+            repaint();
+        });
         themeButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         themeButton.setMaximumSize(new Dimension(180, 40));
-
         navigationPanel.add(themeButton);
 
         add(navigationPanel, BorderLayout.WEST);
@@ -108,7 +110,6 @@ public abstract class BaseDashboardPanel extends JPanel {
         contentPanel = new JPanel(new BorderLayout());
         contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
 
-        // Add header
         JPanel headerPanel = new JPanel(new BorderLayout());
         headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 20, 0));
 
@@ -123,18 +124,25 @@ public abstract class BaseDashboardPanel extends JPanel {
     }
 
     /**
-     * Override to provide dashboard-specific main content.
+     * Refreshes the sidebar username and theme toggle label when returning to this dashboard.
      */
+    public void refreshUserDisplay() {
+        if (welcomeLabel != null) {
+            welcomeLabel.setText("Welcome, " + getActorDisplayName());
+        }
+        ThemeManager.syncToggleButtonLabel(themeButton);
+    }
+
+    /**
+     * Hook for subclasses to refresh custom theme-dependent components after theme switch.
+     */
+    protected void onThemeChanged() {
+    }
+
     protected abstract JPanel createMainContent();
 
-    /**
-     * Override to provide dashboard title.
-     */
     protected abstract String getDashboardTitle();
 
-    /**
-     * Get display name for the actor.
-     */
     protected String getActorDisplayName() {
         if (actor != null && actor.getUsername() != null
                 && !actor.getUsername().isBlank()) {
@@ -143,112 +151,5 @@ public abstract class BaseDashboardPanel extends JPanel {
         return "User";
     }
 
-    /**
-     * Called when dashboard button is clicked.
-     */
     protected abstract void onDashboard();
-
-
-    // ==========================================
-    // THEME SETTINGS
-    // ==========================================
-
-    /**
-     * Toggle between light and dark themes.
-     */
-
-    private void toggleTheme() {
-
-        boolean newDarkMode = !darkMode;
-
-        try {
-
-            boolean success;
-
-            if (newDarkMode) {
-                success = FlatDarkLaf.setup();
-            } else {
-                success = FlatLightLaf.setup();
-            }
-
-            if (success) {
-
-                darkMode = newDarkMode;
-
-                // Refresh all open Swing windows
-                for (Window window : Window.getWindows()) {
-
-                    SwingUtilities.updateComponentTreeUI(window);
-
-                    window.revalidate();
-                    window.repaint();
-                }
-
-                // Refresh Rider Dashboard custom components
-                if (this instanceof RiderDashboardPanel) {
-
-                    RiderDashboardPanel riderPanel =
-                            (RiderDashboardPanel) this;
-
-                    riderPanel.refreshTableTheme();
-                    riderPanel.refreshAvailabilityTheme();
-                }
-
-                // Refresh this dashboard
-                revalidate();
-                repaint();
-            }
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Unable to change theme: " + e.getMessage(),
-                    "Theme Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
-        }
-    }
-
-
-    /**
-     * Create the theme toggle button.
-     */
-
-    private JButton createThemeToggle() {
-
-        JButton themeButton = new JButton("🌙 Dark Mode");
-
-        // Keep the button consistent with the Morsel theme
-        themeButton.setFocusPainted(false);
-        themeButton.setFocusable(false);
-
-        themeButton.putClientProperty(
-                "FlatLaf.style",
-                "background: #F4A989;"
-                        + "foreground: #342824;"
-                        + "focusedBackground: #F4A989;"
-                        + "hoverBackground: #E99070;"
-                        + "pressedBackground: #E99070;"
-        );
-
-        themeButton.addActionListener(e -> {
-
-            toggleTheme();
-
-            themeButton.setText(
-                    darkMode ? "☀ Light Mode" : "🌙 Dark Mode"
-            );
-
-            // Remove any lingering focus highlight
-            themeButton.setFocusable(false);
-            themeButton.repaint();
-        });
-
-        return themeButton;
-    }
-
-
 }
