@@ -40,6 +40,17 @@ public final class UiComponents {
     }
 
     /**
+     * Styles a primary CTA button using the active brand accent color.
+     */
+    public static JButton stylePrimaryButton(JButton button) {
+        button.putClientProperty(
+                FlatClientProperties.STYLE,
+                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold"
+        );
+        return button;
+    }
+
+    /**
      * Creates a theme-adaptive rounded card panel.
      */
     public static JPanel createCardPanel(LayoutManager layout, int padding) {
@@ -50,6 +61,114 @@ public final class UiComponents {
                 "arc: 16; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 16"
         );
         return card;
+    }
+
+    /**
+     * Creates a single-row fluid KPI strip matching the Stitch wireframe templates.
+     */
+    public static JPanel createKpiStrip(JPanel... cards) {
+        JPanel strip = new JPanel(new GridLayout(1, cards.length, 14, 14));
+        strip.setOpaque(false);
+        for (JPanel card : cards) {
+            strip.add(card);
+        }
+        return strip;
+    }
+
+    /**
+     * Creates a Stitch 8/4 split overview section with a primary panel on the left and side feed on the right.
+     */
+    public static JPanel createOverviewSplit(
+            String leftTitle, JComponent leftContent,
+            String rightTitle, JComponent rightContent
+    ) {
+        JPanel split = new JPanel(new GridBagLayout());
+        split.setOpaque(false);
+
+        JPanel leftCard = createCardPanel(new BorderLayout(0, 12), 18);
+        JLabel leftHeader = new JLabel(leftTitle);
+        leftHeader.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        leftCard.add(leftHeader, BorderLayout.NORTH);
+        leftCard.add(leftContent, BorderLayout.CENTER);
+
+        JPanel rightCard = new JPanel(new BorderLayout(0, 12));
+        rightCard.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
+        rightCard.putClientProperty(
+                FlatClientProperties.STYLE,
+                "arc: 16; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 16"
+        );
+        JLabel rightHeader = new JLabel(rightTitle);
+        rightHeader.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        rightCard.add(rightHeader, BorderLayout.NORTH);
+        rightCard.add(rightContent, BorderLayout.CENTER);
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = 0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.weighty = 1.0;
+
+        gbc.gridx = 0;
+        gbc.weightx = 0.66;
+        gbc.insets = new Insets(0, 0, 0, 14);
+        split.add(leftCard, gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 0.34;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        split.add(rightCard, gbc);
+        return split;
+    }
+
+    /**
+     * Creates a compact status/metric row for Stitch 8-col overview cards.
+     */
+    public static JPanel createStatusRow(String title, String subtitle, String badgeText, boolean positive) {
+        JPanel row = new JPanel(new BorderLayout(12, 0));
+        row.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        row.putClientProperty(
+                FlatClientProperties.STYLE,
+                "arc: 12; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 12"
+        );
+
+        JPanel textCol = new JPanel();
+        textCol.setOpaque(false);
+        textCol.setLayout(new BoxLayout(textCol, BoxLayout.Y_AXIS));
+        JLabel titleLbl = new JLabel(title);
+        titleLbl.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        JLabel subLbl = new JLabel(subtitle);
+        subLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        subLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
+        textCol.add(titleLbl);
+        textCol.add(Box.createVerticalStrut(2));
+        textCol.add(subLbl);
+
+        JLabel pill = createStatusPill();
+        styleStatusPill(pill, badgeText, positive);
+        row.add(textCol, BorderLayout.CENTER);
+        row.add(pill, BorderLayout.EAST);
+        return row;
+    }
+
+    /**
+     * Creates a compact feed item card for Stitch 4-col side feeds.
+     */
+    public static JPanel createFeedItem(String tag, String summary) {
+        JPanel item = new JPanel();
+        item.setLayout(new BoxLayout(item, BoxLayout.Y_AXIS));
+        item.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        item.putClientProperty(
+                FlatClientProperties.STYLE,
+                "arc: 10; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 10"
+        );
+        JLabel tagLbl = new JLabel(tag);
+        tagLbl.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        tagLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: $Component.accentColor");
+        JLabel sumLbl = new JLabel(summary);
+        sumLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        item.add(tagLbl);
+        item.add(Box.createVerticalStrut(2));
+        item.add(sumLbl);
+        return item;
     }
 
     /**

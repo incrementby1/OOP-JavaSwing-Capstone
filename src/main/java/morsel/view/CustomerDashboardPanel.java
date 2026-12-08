@@ -15,18 +15,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Customer dashboard panel built with UiBuilder for orders, menu browsing, and cart checkout.
+ * Customer dashboard panel aligned to Stitch wireframes for orders, menu browsing, and cart checkout.
  */
 public class CustomerDashboardPanel extends BaseDashboardPanel {
 
     private JTabbedPane tabbedPane;
     private JTable ordersTable;
     private DefaultTableModel ordersTableModel;
+    private JLabel ordersCountLabel;
+    private JLabel ordersTotalKpiLabel;
+    private JLabel ordersInProgressKpiLabel;
+    private JLabel ordersCompletedKpiLabel;
+
     private JTable menuTable;
     private DefaultTableModel menuTableModel;
+    private JLabel menuCountLabel;
     private JTable cartTable;
     private DefaultTableModel cartTableModel;
     private JLabel cartTotalLabel;
+    private JLabel cartCountLabel;
 
     private JButton refreshButton;
     private JButton searchButton;
@@ -61,33 +68,51 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         tabbedPane = new JTabbedPane();
 
         // Orders Tab
+        ordersTotalKpiLabel = new JLabel("0");
+        ordersInProgressKpiLabel = new JLabel("0");
+        ordersCompletedKpiLabel = new JLabel("0");
+        JPanel ordersKpiStrip = UiComponents.createKpiStrip(
+                UiComponents.createKpiCard("My Orders", ordersTotalKpiLabel),
+                UiComponents.createKpiCard("In Progress", ordersInProgressKpiLabel),
+                UiComponents.createKpiCard("Delivered / Received", ordersCompletedKpiLabel)
+        );
+
+        viewOrderDetailsButton = new JButton("View Details");
+        cancelOrderButton = new JButton("Cancel Order");
+        confirmReceivedButton = UiComponents.stylePrimaryButton(new JButton("Confirm Received"));
+        JPanel ordersToolbar = UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, viewOrderDetailsButton, cancelOrderButton, confirmReceivedButton),
+                null
+        );
+
         UiBuilder.TableBundle ordersBundle = UiBuilder.table("Order ID", "Status", "Items", "Total")
                 .statusColumn(1)
                 .build();
         ordersTable = ordersBundle.table();
         ordersTableModel = ordersBundle.model();
+        ordersCountLabel = new JLabel("Showing 0 orders");
 
-        viewOrderDetailsButton = new JButton("View Details");
-        cancelOrderButton = new JButton("Cancel Order");
-        confirmReceivedButton = new JButton("Confirm Received");
         tabbedPane.addTab("Orders", UiBuilder.tabSection(
                 "Your Orders",
-                null,
-                ordersBundle.scrollPane(),
-                UiBuilder.actionBar(FlowLayout.LEFT, viewOrderDetailsButton, cancelOrderButton, confirmReceivedButton)
+                ordersKpiStrip,
+                ordersToolbar,
+                UiBuilder.tableCard(ordersBundle, ordersCountLabel, null),
+                null
         ));
 
         // Menu Tab
-        searchField = new JTextField(16);
+        searchField = new JTextField(18);
         searchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search dishes, descriptions, or categories");
-        searchButton = new JButton("Search");
+        searchButton = UiComponents.stylePrimaryButton(new JButton("Search"));
         clearSearchButton = new JButton("Clear");
         categoryFilter = new JComboBox<>(new String[]{"All Categories"});
         refreshButton = new JButton("Refresh");
 
-        JPanel searchBar = UiBuilder.actionBar(FlowLayout.LEFT,
-                new JLabel("Search:"), searchField, searchButton, clearSearchButton,
-                new JLabel("Category:"), categoryFilter, refreshButton);
+        JPanel menuToolbar = UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), searchField, searchButton, clearSearchButton,
+                        new JLabel("Category:"), categoryFilter),
+                UiBuilder.actionBar(FlowLayout.RIGHT, refreshButton)
+        );
 
         UiBuilder.TableBundle menuBundle = UiBuilder.table("Image", "Name", "Merchant", "Description", "Price", "Category")
                 .columnClass(0, ImageIcon.class)
@@ -96,37 +121,47 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
                 .build();
         menuTable = menuBundle.table();
         menuTableModel = menuBundle.model();
+        menuCountLabel = new JLabel("Showing 0 dishes");
 
         quantitySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1));
-        addToCartButton = new JButton("Add to Cart");
+        addToCartButton = UiComponents.stylePrimaryButton(new JButton("Add to Cart"));
+        JPanel menuFooterBar = UiBuilder.actionBar(FlowLayout.RIGHT, new JLabel("Quantity:"), quantitySpinner, addToCartButton);
+
         tabbedPane.addTab("Menu", UiBuilder.tabSection(
                 "Available Menu Items",
-                searchBar,
-                menuBundle.scrollPane(),
-                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Quantity:"), quantitySpinner, addToCartButton)
+                null,
+                menuToolbar,
+                UiBuilder.tableCard(menuBundle, menuCountLabel, menuFooterBar),
+                null
         ));
 
         // Cart Tab
         UiBuilder.TableBundle cartBundle = UiBuilder.table("Item", "Unit Price", "Qty", "Subtotal").build();
         cartTable = cartBundle.table();
         cartTableModel = cartBundle.model();
+        cartCountLabel = new JLabel("0 item(s) in cart");
 
         cartTotalLabel = new JLabel("Total: $0.00");
-        cartTotalLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        cartTotalLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
         decreaseCartQuantityButton = new JButton("-");
         increaseCartQuantityButton = new JButton("+");
         removeFromCartButton = new JButton("Remove");
         clearCartButton = new JButton("Clear Cart");
-        checkoutButton = new JButton("Checkout");
+        checkoutButton = UiComponents.stylePrimaryButton(new JButton("Checkout"));
 
-        JPanel cartFooter = new JPanel(new BorderLayout());
-        cartFooter.setOpaque(false);
-        cartFooter.add(cartTotalLabel, BorderLayout.WEST);
-        cartFooter.add(UiBuilder.actionBar(FlowLayout.RIGHT,
-                decreaseCartQuantityButton, increaseCartQuantityButton, removeFromCartButton, clearCartButton, checkoutButton),
-                BorderLayout.EAST);
+        JPanel cartToolbar = UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, cartTotalLabel),
+                UiBuilder.actionBar(FlowLayout.RIGHT,
+                        decreaseCartQuantityButton, increaseCartQuantityButton, removeFromCartButton, clearCartButton, checkoutButton)
+        );
 
-        tabbedPane.addTab("Cart (0)", UiBuilder.tabSection("Your Cart", null, cartBundle.scrollPane(), cartFooter));
+        tabbedPane.addTab("Cart (0)", UiBuilder.tabSection(
+                "Your Cart",
+                null,
+                null,
+                UiBuilder.tableCard(cartBundle, cartCountLabel, null),
+                cartToolbar
+        ));
 
         JPanel mainPanel = new JPanel(new BorderLayout());
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
@@ -135,11 +170,16 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
     public void setOrders(List<OrderEntry> orders) {
         ordersTableModel.setRowCount(0);
+        int inProgress = 0;
+        int completed = 0;
         for (OrderEntry entry : orders) {
             int itemCount = (entry.order != null && entry.order.items != null)
                     ? entry.order.items.stream().mapToInt(item -> item.quantity).sum()
                     : 0;
             double total = entry.order != null ? entry.order.totalPrice : 0.0;
+            if (entry.status == Order.Status.DELIVERED || entry.status == Order.Status.RECEIVED) completed++;
+            else if (entry.status != Order.Status.CANCELLED) inProgress++;
+
             ordersTableModel.addRow(new Object[]{
                     "#" + entry.orderId,
                     entry.status != null ? entry.status.name() : "UNKNOWN",
@@ -147,6 +187,10 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
                     String.format("$%.2f", total)
             });
         }
+        ordersTotalKpiLabel.setText(String.valueOf(orders.size()));
+        ordersInProgressKpiLabel.setText(String.valueOf(inProgress));
+        ordersCompletedKpiLabel.setText(String.valueOf(completed));
+        ordersCountLabel.setText("Showing " + orders.size() + " order(s)");
     }
 
     public void setMenuItems(List<MenuItem> items) {
@@ -166,6 +210,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
                     item.getCategory()
             });
         }
+        menuCountLabel.setText("Showing " + displayedMenuItems.size() + " dish(es)");
     }
 
     public void setCartItems(List<Order.LineItem> items, double total) {
@@ -181,6 +226,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
             });
         }
         cartTotalLabel.setText(String.format("Total: $%.2f", total));
+        cartCountLabel.setText(totalQty + " unit(s) across " + items.size() + " line item(s)");
         for (int i = 0; i < tabbedPane.getTabCount(); i++) {
             if (tabbedPane.getTitleAt(i).startsWith("Cart")) {
                 tabbedPane.setTitleAt(i, "Cart (" + totalQty + ")");

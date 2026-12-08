@@ -14,16 +14,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rider dashboard panel built with UiBuilder for delivery management.
+ * Rider dashboard panel aligned to Stitch wireframes for delivery management.
  */
 public class RiderDashboardPanel extends BaseDashboardPanel {
 
     private JTable availableTable;
     private DefaultTableModel availableTableModel;
+    private JLabel availableCountLabel;
     private JTable currentTable;
     private DefaultTableModel currentTableModel;
+    private JLabel currentCountLabel;
     private JTable historyTable;
     private DefaultTableModel historyTableModel;
+    private JLabel historyCountLabel;
 
     private JButton refreshButton;
     private JButton toggleAvailabilityButton;
@@ -58,21 +61,18 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        JPanel mainPanel = new JPanel(new BorderLayout());
-
-        // Header bar
-        JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 16, 0));
+        JPanel mainPanel = new JPanel(new BorderLayout(0, 12));
 
         availabilityLabel = UiComponents.createStatusPill();
         toggleAvailabilityButton = new JButton("Go Online");
         toggleAvailabilityButton.addActionListener(e -> toggleAvailability());
         updateAvailabilityUI();
-
         refreshButton = new JButton("Refresh");
-        headerPanel.add(UiBuilder.actionBar(FlowLayout.LEFT, availabilityLabel, toggleAvailabilityButton), BorderLayout.WEST);
-        headerPanel.add(refreshButton, BorderLayout.EAST);
-        mainPanel.add(headerPanel, BorderLayout.NORTH);
+
+        mainPanel.add(UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, availabilityLabel, toggleAvailabilityButton),
+                UiBuilder.actionBar(FlowLayout.RIGHT, refreshButton)
+        ), BorderLayout.NORTH);
 
         JTabbedPane tabbedPane = new JTabbedPane();
 
@@ -82,15 +82,17 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                 .build();
         availableTable = availableBundle.table();
         availableTableModel = availableBundle.model();
+        availableCountLabel = new JLabel("Showing 0 available deliveries");
 
         viewAvailableDetailsButton = new JButton("View Details");
-        acceptButton = new JButton("Accept Selected");
+        acceptButton = UiComponents.stylePrimaryButton(new JButton("Accept Selected"));
         rejectButton = new JButton("Reject Selected");
         tabbedPane.addTab("Available Deliveries", UiBuilder.tabSection(
                 "Available Deliveries",
                 null,
-                availableBundle.scrollPane(),
-                UiBuilder.actionBar(FlowLayout.LEFT, viewAvailableDetailsButton, acceptButton, rejectButton)
+                UiBuilder.toolbarCard(UiBuilder.actionBar(FlowLayout.LEFT, viewAvailableDetailsButton, acceptButton, rejectButton), null),
+                UiBuilder.tableCard(availableBundle, availableCountLabel, null),
+                null
         ));
 
         // Current Deliveries
@@ -99,14 +101,16 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                 .build();
         currentTable = currentBundle.table();
         currentTableModel = currentBundle.model();
+        currentCountLabel = new JLabel("Showing 0 active deliveries");
 
         viewCurrentDetailsButton = new JButton("View Details");
-        markDeliveredButton = new JButton("Mark as Delivered");
+        markDeliveredButton = UiComponents.stylePrimaryButton(new JButton("Mark as Delivered"));
         tabbedPane.addTab("Current Deliveries", UiBuilder.tabSection(
                 "Current Deliveries",
                 null,
-                currentBundle.scrollPane(),
-                UiBuilder.actionBar(FlowLayout.LEFT, viewCurrentDetailsButton, markDeliveredButton)
+                UiBuilder.toolbarCard(UiBuilder.actionBar(FlowLayout.LEFT, viewCurrentDetailsButton, markDeliveredButton), null),
+                UiBuilder.tableCard(currentBundle, currentCountLabel, null),
+                null
         ));
 
         // Delivery History
@@ -115,7 +119,15 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                 .build();
         historyTable = historyBundle.table();
         historyTableModel = historyBundle.model();
-        tabbedPane.addTab("Delivery History", UiBuilder.tabSection("Delivery History", null, historyBundle.scrollPane(), null));
+        historyCountLabel = new JLabel("Showing 0 completed deliveries");
+
+        tabbedPane.addTab("Delivery History", UiBuilder.tabSection(
+                "Delivery History",
+                null,
+                null,
+                UiBuilder.tableCard(historyBundle, historyCountLabel, null),
+                null
+        ));
 
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
         return mainPanel;
@@ -143,6 +155,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                     entry.status != null ? entry.status.name() : "UNKNOWN"
             });
         }
+        availableCountLabel.setText("Showing " + orders.size() + " available delivery(ies)");
     }
 
     public void setAvailableDeliveries(List<OrderEntry> orders) {
@@ -161,6 +174,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                     entry.status != null ? entry.status.name() : "UNKNOWN"
             });
         }
+        currentCountLabel.setText("Showing " + orders.size() + " active delivery(ies)");
     }
 
     public void setCurrentDeliveries(List<OrderEntry> orders) {
@@ -177,6 +191,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                     String.format("$%.2f", total)
             });
         }
+        historyCountLabel.setText("Showing " + orders.size() + " historical delivery(ies)");
     }
 
     private int countItems(OrderEntry entry) {

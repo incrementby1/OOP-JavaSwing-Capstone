@@ -60,8 +60,15 @@ public class AuthPanel extends JPanel {
         loginUsernameField.addActionListener(submitLogin);
         loginPasswordField.addActionListener(submitLogin);
 
+        JLabel brandBadge = new JLabel("Morsel · Local kitchens. Fast dispatch.",
+                ImageUtils.loadThumbnail("icons/icon-192.png", 26, 26), SwingConstants.LEFT);
+        brandBadge.setIconTextGap(10);
+        brandBadge.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        brandBadge.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
+
         return UiBuilder.form()
                 .padding(30, 35, 30, 35)
+                .fullRow(brandBadge)
                 .title("Login to Morsel", 24)
                 .row("Username:", loginUsernameField)
                 .row("Password:", loginPasswordField)
@@ -83,8 +90,15 @@ public class AuthPanel extends JPanel {
         registerPasswordField.addActionListener(submitRegister);
         registerConfirmPasswordField.addActionListener(submitRegister);
 
+        JLabel brandBadge = new JLabel("Morsel · Local kitchens. Fast dispatch.",
+                ImageUtils.loadThumbnail("icons/icon-192.png", 26, 26), SwingConstants.LEFT);
+        brandBadge.setIconTextGap(10);
+        brandBadge.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        brandBadge.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
+
         return UiBuilder.form()
                 .padding(30, 35, 30, 35)
+                .fullRow(brandBadge)
                 .title("Create Account", 24)
                 .row("Username:", registerUsernameField)
                 .row("Password:", registerPasswordField)

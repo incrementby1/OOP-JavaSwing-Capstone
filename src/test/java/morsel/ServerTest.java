@@ -1,5 +1,7 @@
 package morsel;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import morsel.controller.Server;
 import morsel.model.actors.Actor;
 import morsel.model.actors.Rider;
@@ -19,6 +21,7 @@ import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -211,5 +214,36 @@ class ServerTest {
 
         // Restore light default after test
         assertTrue(ThemeManager.applyTheme(false, false));
+    }
+
+    @Test
+    void userStoreSerializesAsNonRedundantArrayAndMigratesLegacyMap() throws Exception {
+        Path userStoreFile = tempDir.resolve("userStore.json");
+        JsonNode root = new ObjectMapper().readTree(userStoreFile.toFile());
+        assertTrue(root.isArray(), "userStore.json should serialize as a JSON array without redundant username keys");
+        assertEquals(1, root.size());
+        assertEquals("admin", root.get(0).get("username").asText());
+
+        // Write legacy map-keyed userStore.json in a separate temp folder and verify automatic migration
+        Path legacyDir = tempDir.resolve("legacy");
+        Files.createDirectories(legacyDir);
+        Files.writeString(legacyDir.resolve("userStore.json"), """
+                {
+                  "legacyUser": {
+                    "username": "legacyUser",
+                    "hashedPassword": "abc",
+                    "role": "CUSTOMER",
+                    "uuid": 5
+                  }
+                }
+                """);
+
+        Server migratedServer = new Server(legacyDir.toString());
+        migratedServer.run();
+        assertTrue(migratedServer.getAllUsers().containsKey("legacyUser"));
+
+        JsonNode migratedJson = new ObjectMapper().readTree(legacyDir.resolve("userStore.json").toFile());
+        assertTrue(migratedJson.isArray(), "Legacy map userStore.json should auto-migrate to JSON array");
+        assertEquals("legacyUser", migratedJson.get(0).get("username").asText());
     }
 }

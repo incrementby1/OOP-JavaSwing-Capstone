@@ -22,21 +22,24 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Admin dashboard panel built with UiBuilder featuring sortable/filterable tables and KPI cards.
+ * Admin dashboard panel aligned to Stitch wireframes (List & Filter + Overview & Config).
  */
 public class AdminDashboardPanel extends BaseDashboardPanel {
 
     private final Server server;
 
+    private JTable usersTable;
     private DefaultTableModel usersTableModel;
     private TableRowSorter<DefaultTableModel> usersSorter;
     private JTextField userSearchField;
     private JComboBox<String> userRoleFilter;
+    private JLabel usersCountLabel;
 
     private JTable ordersTable;
     private DefaultTableModel ordersTableModel;
     private TableRowSorter<DefaultTableModel> ordersSorter;
     private JComboBox<String> orderStatusFilter;
+    private JLabel ordersCountLabel;
     private List<OrderEntry> loadedOrders = new ArrayList<>();
     private Map<Long, String> loadedUserNames = Collections.emptyMap();
 
@@ -44,12 +47,23 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     private JButton refreshOrdersButton;
     private JButton viewOrderDetailsButton;
 
+    // Orders KPI Strip
+    private JLabel ordersTabTotalLabel;
+    private JLabel ordersTabActiveLabel;
+    private JLabel ordersTabRevenueLabel;
+
+    // System Overview Strip + 8/4 Split
     private JLabel totalUsersLabel;
     private JLabel totalOrdersLabel;
     private JLabel activeRidersLabel;
     private JLabel activeMerchantsLabel;
-    private JLabel platformRevenueLabel;
+    private JPanel systemHealthRowsPanel;
+    private JPanel systemActivityFeedPanel;
     private Timer riderRefreshTimer;
+
+    private int cachedUsersCount = 0;
+    private int cachedMerchantsCount = 0;
+    private int cachedActiveRidersCount = 0;
 
     public AdminDashboardPanel(Actor admin, Runnable onLogout, Runnable onProfile, Server server) {
         super(admin, onLogout, onProfile);
@@ -65,7 +79,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     protected JPanel createMainContent() {
         JTabbedPane tabbedPane = new JTabbedPane();
 
-        // Users Tab
+        // ==============================
+        // USERS TAB (morsel_admin_dashboard)
+        // ==============================
         userSearchField = new JTextField(18);
         userSearchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search username or ID...");
         userSearchField.getDocument().addDocumentListener(new DocumentListener() {
@@ -75,30 +91,54 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         });
         userRoleFilter = new JComboBox<>(new String[]{"All Roles", "ADMIN", "CUSTOMER", "MERCHANT", "RIDER"});
         userRoleFilter.addActionListener(e -> applyUsersFilter());
-        refreshUsersButton = new JButton("Refresh Users");
+        refreshUsersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Users"));
+
+        JPanel usersToolbar = UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), userSearchField, new JLabel("Role:"), userRoleFilter),
+                UiBuilder.actionBar(FlowLayout.RIGHT, refreshUsersButton)
+        );
 
         UiBuilder.TableBundle usersBundle = UiBuilder.table("User ID", "Username", "Role")
                 .columnClass(0, Long.class)
                 .sortable()
                 .build();
+        usersTable = usersBundle.table();
         usersTableModel = usersBundle.model();
         usersSorter = usersBundle.sorter();
         usersSorter.setComparator(0, Comparator.comparingLong(a -> ((Number) a).longValue()));
+        usersCountLabel = new JLabel("Showing 0 of 0 users");
 
         tabbedPane.addTab("Users", UiBuilder.tabSection(
                 "System Users",
-                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), userSearchField, new JLabel("Role:"), userRoleFilter, refreshUsersButton),
-                usersBundle.scrollPane(),
+                null,
+                usersToolbar,
+                UiBuilder.tableCard(usersBundle, usersCountLabel, null),
                 null
         ));
 
-        // Orders Tab
+        // ==============================
+        // ORDERS TAB (wireframe_orders_dashboard)
+        // ==============================
+        ordersTabTotalLabel = new JLabel("0");
+        ordersTabActiveLabel = new JLabel("0");
+        ordersTabRevenueLabel = new JLabel("$0.00");
+        JPanel ordersKpiStrip = UiComponents.createKpiStrip(
+                UiComponents.createKpiCard("Total Orders", ordersTabTotalLabel),
+                UiComponents.createKpiCard("Active / In Transit", ordersTabActiveLabel),
+                UiComponents.createKpiCard("Platform Revenue", ordersTabRevenueLabel)
+        );
+
         orderStatusFilter = new JComboBox<>(new String[]{
                 "All Statuses", "SENT", "PREPARING", "DRIVER_ASSIGNMENT", "DELIVERY", "DELIVERED", "RECEIVED", "CANCELLED"
         });
         orderStatusFilter.addActionListener(e -> applyOrdersFilter());
-        refreshOrdersButton = new JButton("Refresh Orders");
         viewOrderDetailsButton = new JButton("View Order Details");
+        refreshOrdersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Orders"));
+
+        JPanel ordersToolbar = UiBuilder.toolbarCard(
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Status:"), orderStatusFilter),
+                UiBuilder.actionBar(FlowLayout.RIGHT, viewOrderDetailsButton, refreshOrdersButton)
+        );
 
         UiBuilder.TableBundle ordersBundle = UiBuilder.table("Order ID", "Customer", "Merchant", "Rider", "Status", "Total")
                 .statusColumn(4)
@@ -107,33 +147,50 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         ordersTable = ordersBundle.table();
         ordersTableModel = ordersBundle.model();
         ordersSorter = ordersBundle.sorter();
+        ordersCountLabel = new JLabel("Showing 0 of 0 orders");
 
         tabbedPane.addTab("Orders", UiBuilder.tabSection(
                 "All Platform Orders",
-                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Status:"), orderStatusFilter, refreshOrdersButton, viewOrderDetailsButton),
-                ordersBundle.scrollPane(),
+                ordersKpiStrip,
+                ordersToolbar,
+                UiBuilder.tableCard(ordersBundle, ordersCountLabel, null),
                 null
         ));
 
-        // System Tab
-        JPanel kpiGrid = new JPanel(new GridLayout(2, 3, 16, 16));
-        kpiGrid.setOpaque(false);
+        // ==============================
+        // SYSTEM TAB (wireframe_system_dashboard)
+        // ==============================
         totalUsersLabel = new JLabel("0");
         totalOrdersLabel = new JLabel("0");
         activeRidersLabel = new JLabel("0");
         activeMerchantsLabel = new JLabel("0");
-        platformRevenueLabel = new JLabel("$0.00");
+        JPanel systemKpiStrip = UiComponents.createKpiStrip(
+                UiComponents.createKpiCard("Total Users", totalUsersLabel),
+                UiComponents.createKpiCard("Total Orders", totalOrdersLabel),
+                UiComponents.createKpiCard("Active Riders (Live)", activeRidersLabel),
+                UiComponents.createKpiCard("Registered Merchants", activeMerchantsLabel)
+        );
 
-        kpiGrid.add(UiComponents.createKpiCard("Total Users", totalUsersLabel));
-        kpiGrid.add(UiComponents.createKpiCard("Total Orders", totalOrdersLabel));
-        kpiGrid.add(UiComponents.createKpiCard("Active Riders (Live)", activeRidersLabel));
-        kpiGrid.add(UiComponents.createKpiCard("Registered Merchants", activeMerchantsLabel));
-        kpiGrid.add(UiComponents.createKpiCard("Platform Revenue", platformRevenueLabel));
+        systemHealthRowsPanel = new JPanel();
+        systemHealthRowsPanel.setOpaque(false);
+        systemHealthRowsPanel.setLayout(new BoxLayout(systemHealthRowsPanel, BoxLayout.Y_AXIS));
 
-        JPanel kpiWrapper = new JPanel(new BorderLayout());
-        kpiWrapper.setOpaque(false);
-        kpiWrapper.add(kpiGrid, BorderLayout.NORTH);
-        tabbedPane.addTab("System", UiBuilder.tabSection("System Overview", null, kpiWrapper, null));
+        systemActivityFeedPanel = new JPanel();
+        systemActivityFeedPanel.setOpaque(false);
+        systemActivityFeedPanel.setLayout(new BoxLayout(systemActivityFeedPanel, BoxLayout.Y_AXIS));
+
+        JPanel systemSplit = UiComponents.createOverviewSplit(
+                "Platform Health & Operations", systemHealthRowsPanel,
+                "Recent Order Activity", systemActivityFeedPanel
+        );
+
+        tabbedPane.addTab("System", UiBuilder.tabSection(
+                "System Overview",
+                systemKpiStrip,
+                null,
+                systemSplit,
+                null
+        ));
 
         JPanel mainPanel = new JPanel(new BorderLayout());
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
@@ -152,12 +209,26 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             filters.add(RowFilter.regexFilter("^" + Pattern.quote(role) + "$", 2));
         }
         usersSorter.setRowFilter(filters.isEmpty() ? null : RowFilter.andFilter(filters));
+        updateUsersCountFooter();
     }
 
     private void applyOrdersFilter() {
         if (ordersSorter == null) return;
         String status = orderStatusFilter.getSelectedItem() != null ? orderStatusFilter.getSelectedItem().toString() : "All Statuses";
         ordersSorter.setRowFilter("All Statuses".equals(status) ? null : RowFilter.regexFilter("^" + Pattern.quote(status) + "$", 4));
+        updateOrdersCountFooter();
+    }
+
+    private void updateUsersCountFooter() {
+        if (usersCountLabel != null && usersTable != null) {
+            usersCountLabel.setText("Showing " + usersTable.getRowCount() + " of " + usersTableModel.getRowCount() + " users");
+        }
+    }
+
+    private void updateOrdersCountFooter() {
+        if (ordersCountLabel != null && ordersTable != null) {
+            ordersCountLabel.setText("Showing " + ordersTable.getRowCount() + " of " + ordersTableModel.getRowCount() + " orders");
+        }
     }
 
     @Override
@@ -191,18 +262,27 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             if (entry.role == Actor.Role.MERCHANT) merchants++;
             usersTableModel.addRow(new Object[]{entry.uuid, entry.username, entry.role != null ? entry.role.name() : "UNKNOWN"});
         }
-        totalUsersLabel.setText(String.valueOf(users.size()));
-        activeMerchantsLabel.setText(String.valueOf(merchants));
+        this.cachedUsersCount = users.size();
+        this.cachedMerchantsCount = merchants;
+        totalUsersLabel.setText(String.valueOf(cachedUsersCount));
+        activeMerchantsLabel.setText(String.valueOf(cachedMerchantsCount));
+        updateUsersCountFooter();
+        rebuildSystemOverview();
     }
 
     public void setOrders(List<OrderEntry> orders, Map<Long, String> userNames) {
         this.loadedOrders = new ArrayList<>(orders);
         this.loadedUserNames = userNames != null ? userNames : Collections.emptyMap();
         ordersTableModel.setRowCount(0);
+
         double revenue = 0.0;
+        int active = 0;
         for (OrderEntry entry : loadedOrders) {
             double total = entry.order != null ? entry.order.totalPrice : 0.0;
             if (entry.status != Order.Status.CANCELLED) revenue += total;
+            if (entry.status != Order.Status.DELIVERED && entry.status != Order.Status.RECEIVED && entry.status != Order.Status.CANCELLED) {
+                active++;
+            }
             ordersTableModel.addRow(new Object[]{
                     "#" + entry.orderId,
                     UiComponents.formatUserReference(entry.customerId, loadedUserNames),
@@ -212,8 +292,60 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
                     String.format("$%.2f", total)
             });
         }
+        ordersTabTotalLabel.setText(String.valueOf(loadedOrders.size()));
+        ordersTabActiveLabel.setText(String.valueOf(active));
+        ordersTabRevenueLabel.setText(String.format("$%.2f", revenue));
         totalOrdersLabel.setText(String.valueOf(loadedOrders.size()));
-        platformRevenueLabel.setText(String.format("$%.2f", revenue));
+        updateOrdersCountFooter();
+        rebuildSystemOverview();
+    }
+
+    private void rebuildSystemOverview() {
+        if (systemHealthRowsPanel == null || systemActivityFeedPanel == null) return;
+
+        systemHealthRowsPanel.removeAll();
+        long completed = loadedOrders.stream()
+                .filter(o -> o.status == Order.Status.DELIVERED || o.status == Order.Status.RECEIVED).count();
+        systemHealthRowsPanel.add(UiComponents.createStatusRow(
+                "JSON Persistence Layer",
+                cachedUsersCount + " user accounts · " + cachedMerchantsCount + " registered merchants",
+                "HEALTHY",
+                true
+        ));
+        systemHealthRowsPanel.add(Box.createVerticalStrut(10));
+        systemHealthRowsPanel.add(UiComponents.createStatusRow(
+                "Rider Dispatch Pool",
+                cachedActiveRidersCount + " rider(s) currently online for assignment",
+                cachedActiveRidersCount > 0 ? "ONLINE" : "STANDBY",
+                cachedActiveRidersCount > 0
+        ));
+        systemHealthRowsPanel.add(Box.createVerticalStrut(10));
+        systemHealthRowsPanel.add(UiComponents.createStatusRow(
+                "Order Fulfillment Throughput",
+                completed + " completed out of " + loadedOrders.size() + " platform order(s)",
+                loadedOrders.isEmpty() ? "IDLE" : "ACTIVE",
+                true
+        ));
+
+        systemActivityFeedPanel.removeAll();
+        if (loadedOrders.isEmpty()) {
+            systemActivityFeedPanel.add(UiComponents.createFeedItem("NO ACTIVITY", "No orders placed on the platform yet."));
+        } else {
+            int start = Math.max(0, loadedOrders.size() - 4);
+            for (int i = loadedOrders.size() - 1; i >= start; i--) {
+                OrderEntry entry = loadedOrders.get(i);
+                double total = entry.order != null ? entry.order.totalPrice : 0.0;
+                systemActivityFeedPanel.add(UiComponents.createFeedItem(
+                        entry.status != null ? entry.status.name() : "UNKNOWN",
+                        "Order #" + entry.orderId + " · $" + String.format("%.2f", total)
+                ));
+                if (i > start) systemActivityFeedPanel.add(Box.createVerticalStrut(8));
+            }
+        }
+        systemHealthRowsPanel.revalidate();
+        systemHealthRowsPanel.repaint();
+        systemActivityFeedPanel.revalidate();
+        systemActivityFeedPanel.repaint();
     }
 
     public OrderEntry getSelectedOrder() {
@@ -227,7 +359,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     public void refreshActiveRiders() {
         try {
-            activeRidersLabel.setText(String.valueOf(server.getActiveRiders().size()));
+            this.cachedActiveRidersCount = server.getActiveRiders().size();
+            activeRidersLabel.setText(String.valueOf(cachedActiveRidersCount));
+            rebuildSystemOverview();
         } catch (IOException e) {
             System.err.println("Failed to retrieve active riders: " + e.getMessage());
         }

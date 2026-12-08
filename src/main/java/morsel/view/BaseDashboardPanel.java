@@ -7,8 +7,7 @@ import javax.swing.*;
 import java.awt.*;
 
 /**
- * Base dashboard panel with common navigation sidebar.
- * All dashboard panels should extend this for consistent navigation.
+ * Base dashboard panel with Stitch-aligned persistent sidebar rail and header shell.
  */
 public abstract class BaseDashboardPanel extends JPanel {
 
@@ -16,8 +15,6 @@ public abstract class BaseDashboardPanel extends JPanel {
     protected final Runnable onLogout;
     protected final Runnable onProfile;
 
-    private JPanel navigationPanel;
-    private JPanel contentPanel;
     private JLabel welcomeLabel;
     private JButton themeButton;
 
@@ -32,100 +29,138 @@ public abstract class BaseDashboardPanel extends JPanel {
     }
 
     private void createNavigationPanel() {
-        navigationPanel = new JPanel();
-        navigationPanel.setLayout(new BoxLayout(navigationPanel, BoxLayout.Y_AXIS));
-        navigationPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
-        navigationPanel.setPreferredSize(new Dimension(210, 0));
+        JPanel navigationPanel = new JPanel(new BorderLayout(0, 16));
+        navigationPanel.setBorder(BorderFactory.createEmptyBorder(20, 16, 20, 16));
+        navigationPanel.setPreferredSize(new Dimension(212, 0));
         navigationPanel.putClientProperty(
                 FlatClientProperties.STYLE,
                 "background: $Morsel.sidebarBackground; border: 0,0,0,1, $Component.borderColor"
         );
 
-        // Welcome label
+        // Top section: Brand + Identity + Primary Nav
+        JPanel topStack = new JPanel();
+        topStack.setOpaque(false);
+        topStack.setLayout(new BoxLayout(topStack, BoxLayout.Y_AXIS));
+
+        JPanel brandRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        brandRow.setOpaque(false);
+        brandRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel logoIcon = new JLabel(ImageUtils.loadThumbnail("icons/icon-192.png", 28, 28));
+        JLabel brandName = new JLabel("Morsel");
+        brandName.setFont(new Font("Segoe UI", Font.BOLD, 17));
+        brandRow.add(logoIcon);
+        brandRow.add(brandName);
+        topStack.add(brandRow);
+        topStack.add(Box.createVerticalStrut(14));
+
         welcomeLabel = new JLabel("Welcome, " + getActorDisplayName());
-        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        welcomeLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        navigationPanel.add(welcomeLabel);
-        navigationPanel.add(Box.createVerticalStrut(10));
+        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        welcomeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topStack.add(welcomeLabel);
+        topStack.add(Box.createVerticalStrut(3));
 
-        // Role label
         JLabel roleLabel = new JLabel("Role: " + actor.getRole().toString());
-        roleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        roleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         roleLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
-        roleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        navigationPanel.add(roleLabel);
-        navigationPanel.add(Box.createVerticalStrut(32));
+        roleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topStack.add(roleLabel);
+        topStack.add(Box.createVerticalStrut(14));
 
-        // Dashboard button
-        JButton dashboardButton = new JButton("Dashboard");
-        dashboardButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        dashboardButton.setMaximumSize(new Dimension(180, 40));
+        JSeparator topSep = new JSeparator();
+        topSep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+        topSep.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topStack.add(topSep);
+        topStack.add(Box.createVerticalStrut(14));
+
+        JButton dashboardButton = createSidebarButton("Dashboard", true);
         dashboardButton.addActionListener(e -> onDashboard());
-        navigationPanel.add(dashboardButton);
-        navigationPanel.add(Box.createVerticalStrut(10));
+        topStack.add(dashboardButton);
+        topStack.add(Box.createVerticalStrut(8));
 
-        // Profile button
-        JButton profileButton = new JButton("Profile");
-        profileButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        profileButton.setMaximumSize(new Dimension(180, 40));
+        JButton profileButton = createSidebarButton("Profile", false);
         profileButton.addActionListener(e -> onProfile.run());
-        navigationPanel.add(profileButton);
-        navigationPanel.add(Box.createVerticalStrut(10));
+        topStack.add(profileButton);
+        topStack.add(Box.createVerticalStrut(8));
 
-        // Logout button
-        JButton logoutButton = new JButton("Logout");
-        logoutButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        logoutButton.setMaximumSize(new Dimension(180, 40));
+        JButton logoutButton = createSidebarButton("Logout", false);
         logoutButton.addActionListener(e -> {
-            int confirm = JOptionPane.showConfirmDialog(
-                    this,
-                    "Are you sure you want to logout?",
-                    "Logout",
-                    JOptionPane.YES_NO_OPTION,
-                    JOptionPane.QUESTION_MESSAGE
-            );
-
-            if (confirm == JOptionPane.YES_OPTION) {
+            if (UiComponents.confirm(this, "Logout", "Are you sure you want to logout?")) {
                 onLogout.run();
             }
         });
-        navigationPanel.add(logoutButton);
+        topStack.add(logoutButton);
+        navigationPanel.add(topStack, BorderLayout.NORTH);
 
-        navigationPanel.add(Box.createVerticalGlue());
+        // Bottom utility: divider + theme toggle
+        JPanel bottomUtility = new JPanel();
+        bottomUtility.setOpaque(false);
+        bottomUtility.setLayout(new BoxLayout(bottomUtility, BoxLayout.Y_AXIS));
 
-        // Theme toggle button synced with ThemeManager
+        JSeparator bottomSep = new JSeparator();
+        bottomSep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+        bottomSep.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bottomUtility.add(bottomSep);
+        bottomUtility.add(Box.createVerticalStrut(12));
+
         themeButton = ThemeManager.createThemeToggleButton(this, () -> {
             onThemeChanged();
             revalidate();
             repaint();
         });
-        themeButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        themeButton.setMaximumSize(new Dimension(180, 40));
-        navigationPanel.add(themeButton);
+        themeButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+        themeButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        bottomUtility.add(themeButton);
 
+        navigationPanel.add(bottomUtility, BorderLayout.SOUTH);
         add(navigationPanel, BorderLayout.WEST);
     }
 
+    private JButton createSidebarButton(String text, boolean active) {
+        JButton btn = new JButton(text);
+        btn.setHorizontalAlignment(SwingConstants.LEFT);
+        btn.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        btn.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+        if (active) {
+            btn.putClientProperty(
+                    FlatClientProperties.STYLE,
+                    "background: $Morsel.navActiveBackground; foreground: $Morsel.navActiveForeground; font: bold"
+            );
+        } else {
+            btn.putClientProperty(
+                    FlatClientProperties.STYLE,
+                    "background: $Morsel.navItemBackground; border: 1,1,1,1, $Component.borderColor"
+            );
+        }
+        return btn;
+    }
+
     private void createContentPanel() {
-        contentPanel = new JPanel(new BorderLayout());
-        contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        JPanel contentPanel = new JPanel(new BorderLayout());
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
 
         JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 20, 0));
+        headerPanel.setOpaque(false);
+        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
 
         JLabel titleLabel = new JLabel(getDashboardTitle());
-        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 26));
         headerPanel.add(titleLabel, BorderLayout.WEST);
+
+        JLabel roleBadge = new JLabel(actor.getRole().name() + " WORKSPACE");
+        roleBadge.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        roleBadge.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        roleBadge.putClientProperty(
+                FlatClientProperties.STYLE,
+                "background: $Morsel.toolbarBackground; foreground: $Morsel.secondaryForeground"
+        );
+        headerPanel.add(roleBadge, BorderLayout.EAST);
 
         contentPanel.add(headerPanel, BorderLayout.NORTH);
         contentPanel.add(createMainContent(), BorderLayout.CENTER);
-
         add(contentPanel, BorderLayout.CENTER);
     }
 
-    /**
-     * Refreshes the sidebar username and theme toggle label when returning to this dashboard.
-     */
     public void refreshUserDisplay() {
         if (welcomeLabel != null) {
             welcomeLabel.setText("Welcome, " + getActorDisplayName());
@@ -133,19 +168,14 @@ public abstract class BaseDashboardPanel extends JPanel {
         ThemeManager.syncToggleButtonLabel(themeButton);
     }
 
-    /**
-     * Hook for subclasses to refresh custom theme-dependent components after theme switch.
-     */
-    protected void onThemeChanged() {
-    }
+    protected void onThemeChanged() {}
 
     protected abstract JPanel createMainContent();
 
     protected abstract String getDashboardTitle();
 
     protected String getActorDisplayName() {
-        if (actor != null && actor.getUsername() != null
-                && !actor.getUsername().isBlank()) {
+        if (actor != null && actor.getUsername() != null && !actor.getUsername().isBlank()) {
             return actor.getUsername();
         }
         return "User";

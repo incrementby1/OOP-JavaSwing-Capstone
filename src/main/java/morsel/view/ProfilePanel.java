@@ -40,10 +40,11 @@ public class ProfilePanel extends JPanel {
     private void createHeader() {
         JPanel headerPanel = new JPanel(new BorderLayout());
         headerPanel.setOpaque(false);
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 30, 0));
+        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 24, 0));
 
-        JLabel titleLabel = new JLabel("Profile Settings");
-        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        JLabel titleLabel = new JLabel("Profile Settings", ImageUtils.loadThumbnail("icons/icon-192.png", 28, 28), SwingConstants.LEFT);
+        titleLabel.setIconTextGap(12);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 26));
         headerPanel.add(titleLabel, BorderLayout.WEST);
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
@@ -108,9 +109,7 @@ public class ProfilePanel extends JPanel {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 0));
         buttonPanel.setOpaque(false);
 
-        editProfileButton = new JButton("Edit Profile");
-        editProfileButton.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold");
+        editProfileButton = UiComponents.stylePrimaryButton(new JButton("Edit Profile"));
         changePasswordButton = new JButton("Change Password");
 
         buttonPanel.add(editProfileButton);

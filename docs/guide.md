@@ -51,7 +51,7 @@ morsel/
 `Server` (`src/main/java/morsel/controller/Server.java`) no longer mixes all business logic and file I/O in one 800-line class. Instead, `Server.run()` wires four focused services under `morsel.service`:
 
 - **`IdGenerator`**: Owns `sharedState.json` and exposes `nextUserId()`, `nextOrderId()`, and `nextMenuItemId()`.
-- **`AuthService`**: Owns `userStore.json`, SHA-256 password hashing, default `admin`/`admin123` seeding, credential validation, and username/password updates.
+- **`AuthService`**: Owns `userStore.json` (persisted as a non-redundant JSON array `List<UserEntry>`, automatically migrating legacy map-keyed `userStore.json` files), SHA-256 password hashing, default `admin`/`admin123` seeding, credential validation, and username/password updates.
 - **`CatalogService`**: Owns `catalogStore.json` and `src/main/resources/menu-images/`, handling menu CRUD by `itemId`, multi-field search (`name`, `description`, `category`), and image validation/storage.
 - **`OrderService`**: Owns `orderStore.json` and `activeRiderStore.json`, enforcing `Order.isValidTransition(...)` forward lifecycle guards and managing rider online/offline dispatch.
 
@@ -103,10 +103,12 @@ JPanel tab = UiBuilder.tabSection(
 ## 5. Shared Dialogs, Alerts & Theme System
 
 - **Alerts & Confirmations (`UiComponents`)**:
-  - `UiComponents.showError(parent, msg)`
-  - `UiComponents.showWarning(parent, title, msg)`
-  - `UiComponents.showInfo(parent, title, msg)`
-  - `UiComponents.confirm(parent, title, msg)`
+  - `UiComponents.showError(parent, msg)`, `showWarning(...)`, `showInfo(...)`, `confirm(...)`
+  - `UiComponents.stylePrimaryButton(button)` for consistent coral-red CTA styling
+  - `UiComponents.createKpiStrip(...)`, `createOverviewSplit(...)`, `createStatusRow(...)`, `createFeedItem(...)` for Stitch-aligned KPI strips and 8/4 overview layouts
+- **Toolbar & Table Cards (`UiBuilder`)**:
+  - `UiBuilder.toolbarCard(left, right)` builds rounded `$Morsel.toolbarBackground` filter/action strips
+  - `UiBuilder.tableCard(tableBundle, countLabel, footerRight)` wraps `JTable`s in rounded bordered cards with row-count footers
 - **Shared Menu Item Modal (`MenuItemDialog`)**:
   - `MenuItemDialog.show(parent, null)` opens the **Add Menu Item** dialog.
   - `MenuItemDialog.show(parent, existingItem)` opens the **Edit Menu Item** dialog pre-populated with existing values and a live `48x48` thumbnail preview.

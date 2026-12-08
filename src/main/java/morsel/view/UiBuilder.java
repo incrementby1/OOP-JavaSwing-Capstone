@@ -1,5 +1,7 @@
 package morsel.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
+
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
@@ -33,23 +35,92 @@ public final class UiBuilder {
         return panel;
     }
 
+    /**
+     * Creates a Stitch-style rounded filter and action toolbar container.
+     */
+    public static JPanel toolbarCard(JComponent leftGroup, JComponent rightGroup) {
+        JPanel card = new JPanel(new BorderLayout(12, 0));
+        card.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+        card.putClientProperty(
+                FlatClientProperties.STYLE,
+                "arc: 14; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 14"
+        );
+        if (leftGroup != null) {
+            card.add(leftGroup, BorderLayout.WEST);
+        }
+        if (rightGroup != null) {
+            card.add(rightGroup, BorderLayout.EAST);
+        }
+        return card;
+    }
+
+    /**
+     * Wraps a TableBundle inside a rounded bordered container with a subtle row-count footer.
+     */
+    public static JPanel tableCard(TableBundle bundle, JLabel rowCountLabel, JComponent footerRight) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.putClientProperty(
+                FlatClientProperties.STYLE,
+                "arc: 14; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 14"
+        );
+        bundle.scrollPane().setBorder(BorderFactory.createEmptyBorder());
+        card.add(bundle.scrollPane(), BorderLayout.CENTER);
+
+        if (rowCountLabel != null || footerRight != null) {
+            JPanel footer = new JPanel(new BorderLayout());
+            footer.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+            footer.putClientProperty(
+                    FlatClientProperties.STYLE,
+                    "background: $Morsel.toolbarBackground; border: 1,0,0,0, $Component.borderColor"
+            );
+            if (rowCountLabel != null) {
+                rowCountLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+                rowCountLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
+                footer.add(rowCountLabel, BorderLayout.WEST);
+            }
+            if (footerRight != null) {
+                footer.add(footerRight, BorderLayout.EAST);
+            }
+            card.add(footer, BorderLayout.SOUTH);
+        }
+        return card;
+    }
+
     public static JPanel tabSection(String title, JComponent northExtra, JComponent center, JComponent south) {
-        JPanel panel = new JPanel(new BorderLayout(0, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        return tabSection(title, null, northExtra, center, south);
+    }
+
+    public static JPanel tabSection(
+            String title,
+            JComponent kpiStrip,
+            JComponent toolbar,
+            JComponent center,
+            JComponent south
+    ) {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
+
+        JPanel northStack = new JPanel();
+        northStack.setOpaque(false);
+        northStack.setLayout(new BoxLayout(northStack, BoxLayout.Y_AXIS));
 
         JLabel titleLabel = new JLabel(title);
-        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        northStack.add(titleLabel);
 
-        if (northExtra != null) {
-            JPanel north = new JPanel(new BorderLayout(0, 8));
-            north.setOpaque(false);
-            north.add(titleLabel, BorderLayout.NORTH);
-            north.add(northExtra, BorderLayout.CENTER);
-            panel.add(north, BorderLayout.NORTH);
-        } else {
-            panel.add(titleLabel, BorderLayout.NORTH);
+        if (kpiStrip != null) {
+            kpiStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
+            northStack.add(Box.createVerticalStrut(10));
+            northStack.add(kpiStrip);
+        }
+        if (toolbar != null) {
+            toolbar.setAlignmentX(Component.LEFT_ALIGNMENT);
+            northStack.add(Box.createVerticalStrut(10));
+            northStack.add(toolbar);
         }
 
+        panel.add(northStack, BorderLayout.NORTH);
         if (center != null) {
             panel.add(center, BorderLayout.CENTER);
         }
