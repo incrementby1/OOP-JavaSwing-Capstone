@@ -1,388 +1,175 @@
 package morsel.controller;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import morsel.model.actors.Actor;
 import morsel.model.actors.Rider;
-import morsel.model.data.Order;
-import morsel.model.data.UserEntry;
 import morsel.model.data.MenuItem;
+import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
-import morsel.model.exceptions.*;
-import morsel.service.StorageService;
+import morsel.model.data.UserEntry;
+import morsel.model.exceptions.InvalidCredentialsException;
+import morsel.model.exceptions.NoSuchOrderException;
+import morsel.model.exceptions.NoSuchUserException;
+import morsel.model.exceptions.OrderAlreadyCancelledException;
+import morsel.model.exceptions.UnlikeValidationPasswordException;
+import morsel.model.exceptions.UserAlreadyExistsException;
+import morsel.service.AuthService;
+import morsel.service.CatalogService;
+import morsel.service.IdGenerator;
+import morsel.service.OrderService;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 
 /**
- * <p>Mock server. Handles
- * IPC with other server instances.
- * Exposes the API required to fulfill
- * set tasks.
- *
- * <p>WARNING: This class is not thread-safe
- * not within this JVM, and not with other processes either.
- * Relies on the fact human input gives it breathing room without
- * hitting a race condition. If data gets corrupted look into this first.
+ * Facade over focused domain services: AuthService, CatalogService, OrderService, and IdGenerator.
  */
 public class Server {
-    /**
-     * Shared state across
-     * several server instances for
-     * disk-backed multi-client communication.
-     */
-    private static class SharedState {
-        public long uuid = 0;
-        public long oid = 0;
-    }
-    private MessageDigest md;
-    private StorageService<SharedState> stateStore;
-    private StorageService<HashMap<String, UserEntry>> userStore;
-    private StorageService<HashMap<Long, OrderEntry>> orderStore;
-    private StorageService<HashMap<Long, Rider>> activeRiderStore;
-    private StorageService<List<MenuItem>> catalogStore;
 
-    /**
-     * Sets up the storage services
-     * for each of the stores needed.
-     * @throws NoSuchAlgorithmException Thrown when environment does not support SHA-256
-     * @throws IOException When storage service fails to create a store.
-     */
+    private final String dataDir;
+    private AuthService authService;
+    private CatalogService catalogService;
+    private OrderService orderService;
+
+    public Server() {
+        this("runtimeData");
+    }
+
+    public Server(String dataDir) {
+        this.dataDir = dataDir;
+    }
+
     public void run() throws NoSuchAlgorithmException, IOException {
-        md = MessageDigest.getInstance("SHA-256");
-        stateStore = new StorageService<>("runtimeData/sharedState.json", new TypeReference<>() {}, SharedState::new);
-        userStore = new StorageService<>("runtimeData/userStore.json", new TypeReference<>() {}, HashMap::new);
-        orderStore = new StorageService<>("runtimeData/orderStore.json", new TypeReference<>() {}, HashMap::new);
-        activeRiderStore = new StorageService<>("runtimeData/activeRiderStore.json", new TypeReference<>() {}, HashMap::new);
-        catalogStore = new StorageService<>("runtimeData/catalogStore.json", new TypeReference<>() {}, ArrayList::new);
+        Files.createDirectories(Path.of(dataDir));
+        IdGenerator idGenerator = new IdGenerator(dataDir);
+        this.authService = new AuthService(dataDir, idGenerator);
+        this.catalogService = new CatalogService(dataDir, idGenerator);
+        this.orderService = new OrderService(dataDir, idGenerator);
     }
 
-    /**
-     * Registers a given user's credentials
-     * and their role in the server.
-     *
-     * @throws IOException Throws if registration fails due to IO error.
-     */
+    // Auth & Users
     public void registerCredentials(String user, String pass, String vpass, Actor.Role role)
             throws UnlikeValidationPasswordException, IOException, UserAlreadyExistsException {
-        assert user != null && pass != null && vpass != null && role != null;
-        if (!pass.equals(vpass)) {
-            throw new UnlikeValidationPasswordException("");
-        }
-        SharedState state = stateStore.readFrom();
-        HashMap<String, UserEntry> store = userStore.readFrom();
-        if (store.containsKey(user)) {
-            throw new UserAlreadyExistsException("");
-        }
-        long uuid = state.uuid++;
-
-        byte[] rawBytes = md.digest(pass.getBytes(StandardCharsets.UTF_8));
-        String hashedPassword = Base64.getEncoder().encodeToString(rawBytes);
-        store.put(user, new UserEntry(user, hashedPassword, role, uuid));
-        userStore.writeTo(store);
-        stateStore.writeTo(state);
+        authService.registerCredentials(user, pass, vpass, role);
     }
 
-    /**
-     * Validates the specified credentials against the stored
-     * credentials in the server.
-     * @param user Specified username.
-     * @param pass Specified password.
-     * @return The auth entry for this specific credential.
-     * @throws InvalidCredentialsException When credentials don't match or user does not exist.
-     */
     public UserEntry validateCredentials(String user, String pass)
-            throws InvalidCredentialsException, IOException, IllegalStateException {
-        assert user != null && pass != null;
-
-        HashMap<String, UserEntry> store = userStore.readFrom();
-        if (!store.containsKey(user)) {
-            throw new InvalidCredentialsException("");
-        }
-        UserEntry ae = store.get(user);
-        if (ae == null) {
-            throw new IllegalStateException("");
-        }
-        byte[] rawBytes = md.digest(pass.getBytes(StandardCharsets.UTF_8));
-        String hashedPassword = Base64.getEncoder().encodeToString(rawBytes);
-        if (!ae.hashedPassword.equals(hashedPassword)) {
-            throw new InvalidCredentialsException("");
-        }
-        return ae;
+            throws InvalidCredentialsException, IOException {
+        return authService.validateCredentials(user, pass);
     }
 
-    /**
-     * Deletes the specified credentials from the user store.
-     * @param user The specified user to delete.
-     * @param pass The associated user's password.
-     * @throws InvalidCredentialsException When credentials don't match.
-     * @throws IOException When an error occurs during deletion due to an IO error.
-     * @throws IllegalStateException When the UserEntry is unexpectedly null.
-     */
     public void deleteCredentials(String user, String pass)
-            throws InvalidCredentialsException, IOException, IllegalStateException {
-        assert user != null && pass != null;
-
-        HashMap<String, UserEntry> store = userStore.readFrom();
-        if (!store.containsKey(user)) {
-            throw new InvalidCredentialsException("");
-        }
-        UserEntry ae = store.get(user);
-        if (ae == null) {
-            throw new IllegalStateException("");
-        }
-        byte[] rawBytes = md.digest(pass.getBytes(StandardCharsets.UTF_8));
-        String hashedPassword = Base64.getEncoder().encodeToString(rawBytes);
-        if (!ae.hashedPassword.equals(hashedPassword)) {
-            throw new InvalidCredentialsException("");
-        }
-        store.remove(user);
-        userStore.writeTo(store);
+            throws InvalidCredentialsException, IOException {
+        authService.deleteCredentials(user, pass);
     }
 
-    /**
-     * Creates a given order and pushes the entry onto disk.
-     * @param order The specified order.
-     * @return The specified OrderEntry.
-     * @throws IOException When order creation fails due to an IO error.
-     */
+    public void updatePassword(String username, String currentPass, String newPass, String confirmPass)
+            throws InvalidCredentialsException, UnlikeValidationPasswordException, IOException {
+        authService.updatePassword(username, currentPass, newPass, confirmPass);
+    }
+
+    public void updateUsername(String oldUsername, String newUsername)
+            throws NoSuchUserException, UserAlreadyExistsException, IOException {
+        authService.updateUsername(oldUsername, newUsername);
+    }
+
+    public HashMap<String, UserEntry> getAllUsers() throws IOException {
+        return authService.getAllUsers();
+    }
+
+    // Catalog & Menu Images
+    public String saveMenuItemImage(byte[] imageBytes, String originalFileName) throws IOException {
+        return catalogService.saveMenuItemImage(imageBytes, originalFileName);
+    }
+
+    public byte[] getMenuImageBytes(String relativePath) throws IOException {
+        return catalogService.getMenuImageBytes(relativePath);
+    }
+
+    public List<MenuItem> getCatalog() throws IOException {
+        return catalogService.getCatalog();
+    }
+
+    public List<MenuItem> searchCatalog(String query) throws IOException {
+        return catalogService.searchCatalog(query);
+    }
+
+    public void addMenuItem(MenuItem item) throws IOException {
+        catalogService.addMenuItem(item);
+    }
+
+    public boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
+        return catalogService.updateMenuItemById(itemId, updatedItem);
+    }
+
+    public boolean removeMenuItemById(long itemId) throws IOException {
+        return catalogService.removeMenuItemById(itemId);
+    }
+
+    public List<MenuItem> getMerchantMenu(long merchantId) throws IOException {
+        return catalogService.getMerchantMenu(merchantId);
+    }
+
+    public List<MenuItem> getAllMenuItems() throws IOException {
+        return catalogService.getCatalog();
+    }
+
+    // Orders & Riders
     public OrderEntry createOrder(Order order, long merchant, long customer) throws IOException {
-        assert order != null;
-        SharedState state = stateStore.readFrom();
-        HashMap<Long, OrderEntry> store = orderStore.readFrom();
-
-        long orderId = state.oid++;
-        OrderEntry oe = new OrderEntry(order, orderId, customer, merchant);
-        store.put(orderId, oe);
-
-        orderStore.writeTo(store);
-        stateStore.writeTo(state);
-        return oe;
+        return orderService.createOrder(order, merchant, customer);
     }
 
-    /**
-     * Updates the order associated with the given order ID with the
-     * specified status provided.
-     * @param orderId The specified order ID.
-     * @param status The specified status.
-     * @return Boolean indicating order update success.
-     * @throws IOException Thrown when order update failure is due to an IO error.
-     * @throws OrderAlreadyCancelledException Thrown when associated order is cancelled.
-     * @throws IllegalStateException Thrown when UUID does not match order's existing UUIDs.
-     */
     public boolean updateOrderStatus(long uuid, long orderId, Order.Status status)
-            throws IOException, OrderAlreadyCancelledException, IllegalStateException {
-        HashMap<Long, OrderEntry> store = orderStore.readFrom();
-        OrderEntry entry = store.get(orderId);
-        if (entry == null) {
-            return false;
-        }
-        if (entry.status == Order.Status.CANCELLED) {
-            throw new OrderAlreadyCancelledException("");
-        }
-        if (uuid != entry.customerId && uuid != entry.merchantId && uuid != entry.riderId) {
-            throw new IllegalStateException("");
-        }
-        entry.lastStateUpdateId = uuid;
-        entry.status = status;
-        orderStore.writeTo(store);
-        return true;
+            throws IOException, OrderAlreadyCancelledException {
+        return orderService.updateOrderStatus(uuid, orderId, status);
     }
 
-    /**
-     * Retrieves a list of order entries associated
-     * to the specified user ID.
-     * @param userId The specified user ID.
-     * @return A list of order entries associated to the specified user ID.
-     * @throws IOException When retrieval fails due to an IO error.
-     */
     public List<OrderEntry> getManagedOrders(long userId) throws IOException {
-        HashMap<Long, OrderEntry> store = orderStore.readFrom();
-        return store.values().stream()
-                .filter(entry -> {
-                    return entry != null && (
-                            entry.customerId == userId ||
-                            entry.merchantId == userId ||
-                            entry.riderId == userId
-                    );
-                }).toList();
+        return orderService.getManagedOrders(userId);
     }
 
-    /**
-     * Retrieves the order status associated with a given order ID.
-     * @param orderId The specified user ID.
-     * @return The status associated with the given ID.
-     * @throws IOException Thrown when retrieval failure stems from an IO error.
-     * @throws NoSuchOrderException Thrown when no such order ID exists in the store.
-     */
     public Order.Status getOrderStatus(long orderId) throws IOException, NoSuchOrderException {
-        HashMap<Long, OrderEntry> store = orderStore.readFrom();
-        if (!store.containsKey(orderId)) {
-            throw new NoSuchOrderException("");
-        }
-        return store.get(orderId).status;
+        return orderService.getOrderStatus(orderId);
     }
 
-    /**
-     * Registers a given rider as active and available
-     * for delivery routing.
-     * @param rider The specified rider.
-     * @throws IOException Thrown when registration failure stems from an IO error.
-     * @throws IllegalStateException Thrown when Rider is already active.
-     */
-    public void registerActiveRider(Rider rider) throws IOException, IllegalStateException {
-        assert rider != null;
-        HashMap<Long, Rider> store = activeRiderStore.readFrom();
-        if (store.containsKey(rider.getUuid())) {
-            throw new IllegalStateException("");
-        }
-        store.put(rider.getUuid(), rider);
-        activeRiderStore.writeTo(store);
+    public List<OrderEntry> getAllOrders() throws IOException {
+        return orderService.getAllOrders();
     }
 
-    /**
-     * Unregisters a given driver and sets them as inactive and unavailable
-     * for delivery routing.
-     * @param riderUuid The UUID of the given rider.
-     * @return Boolean indicating success or failure of unregistration.
-     * @throws IOException Thrown when unregistration failure stems from an IO error.
-     */
+    public void registerActiveRider(Rider rider) throws IOException {
+        orderService.registerActiveRider(rider);
+    }
+
     public boolean unregisterActiveRider(long riderUuid) throws IOException {
-        HashMap<Long, Rider> store = activeRiderStore.readFrom();
-        if (!store.containsKey(riderUuid)) {
-            return false;
-        }
-        store.remove(riderUuid);
-        activeRiderStore.writeTo(store);
-        return true;
+        return orderService.unregisterActiveRider(riderUuid);
     }
 
-    /**
-     * Assigns the first active rider to the given order ID.
-     * If no available rider exists the method returns false.
-     * @param orderId The specified order ID.
-     * @return The success status for the assignment, true for success, false otherwise.
-     * @throws IOException When assignment failure stems from an IO error.
-     * @throws NoSuchOrderException When the order does not exist in the data.
-     * @throws OrderAlreadyCancelledException When order is already cancelled.
-     */
+    public void updateRiderAvailability(Rider rider, boolean isAvailable) throws IOException {
+        orderService.updateRiderAvailability(rider, isAvailable);
+    }
+
+    public List<Rider> getActiveRiders() throws IOException {
+        return orderService.getActiveRiders();
+    }
+
     public boolean assignActiveRider(long orderId)
             throws IOException, NoSuchOrderException, OrderAlreadyCancelledException {
-        HashMap<Long, OrderEntry> orders = orderStore.readFrom();
-        HashMap<Long, Rider> riders = activeRiderStore.readFrom();
-
-        OrderEntry order = orders.get(orderId);
-        if (order == null) {
-            throw new NoSuchOrderException("");
-        }
-        if (order.status == Order.Status.CANCELLED) {
-            throw new OrderAlreadyCancelledException("");
-        }
-        if (riders.isEmpty()) {
-            return false;
-        }
-        Rider assigned = riders.values().iterator().next();
-        order.riderId = assigned.getUuid();
-        orderStore.writeTo(orders);
-        return true;
+        return orderService.assignActiveRider(orderId);
     }
 
-    /**
-     * Retrieves the menu item catalog from the data.
-     * @return A list of menu items from the entire catalog
-     * @throws IOException Thrown when retrieval failure stems from an IO error.
-     */
-    public List<MenuItem> getCatalog() throws IOException {
-        return catalogStore.readFrom();
+    public List<OrderEntry> getAvailableDeliveriesForRider(long riderUuid) throws IOException {
+        return orderService.getAvailableDeliveriesForRider(riderUuid);
     }
 
-    /**
-     * Searches the catalog for menu items that fit the description.
-     * @param query String query.
-     * @return A list of menu items that meet the query.
-     * @throws IOException Thrown when retrieval failure stems from an IO error.
-     */
-    public List<MenuItem> searchCatalog(String query) throws IOException {
-        List<MenuItem> all = catalogStore.readFrom();
-        if (query == null || query.isBlank()) {
-            return all;
-        }
-        String q = query.toLowerCase().trim();
-        return all.stream()
-                .filter(item -> item.getName() != null && item.getName().toLowerCase().contains(q))
-                .toList();
+    public boolean acceptDelivery(long riderUuid, long orderId)
+            throws IOException, OrderAlreadyCancelledException {
+        return orderService.acceptDelivery(riderUuid, orderId);
     }
 
-    /**
-     * Adds a new menu item to the catalog.
-     * @param item The menu item to add.
-     * @throws IOException When addition fails due to an IO error.
-     */
-    public void addMenuItem(MenuItem item) throws IOException {
-        assert item != null;
-        List<MenuItem> catalog = catalogStore.readFrom();
-        catalog.add(item);
-        catalogStore.writeTo(catalog);
-    }
-
-    /**
-     * Updates an existing menu item in the catalog.
-     * @param index The index of the item to update.
-     * @param updatedItem The updated menu item.
-     * @return true if the item was updated, false if index is out of bounds.
-     * @throws IOException When update fails due to an IO error.
-     */
-    public boolean updateMenuItem(int index, MenuItem updatedItem) throws IOException {
-        assert updatedItem != null;
-        List<MenuItem> catalog = catalogStore.readFrom();
-        if (index < 0 || index >= catalog.size()) {
-            return false;
-        }
-        catalog.set(index, updatedItem);
-        catalogStore.writeTo(catalog);
-        return true;
-    }
-
-    /**
-     * Removes a menu item from the catalog.
-     * @param index The index of the item to remove.
-     * @return true if the item was removed, false if index is out of bounds.
-     * @throws IOException When removal fails due to an IO error.
-     */
-    public boolean removeMenuItem(int index) throws IOException {
-        List<MenuItem> catalog = catalogStore.readFrom();
-        if (index < 0 || index >= catalog.size()) {
-            return false;
-        }
-        catalog.remove(index);
-        catalogStore.writeTo(catalog);
-        return true;
-    }
-
-    /**
-     * Gets menu items for a specific merchant.
-     * @param merchantId The merchant's UUID.
-     * @return List of menu items belonging to the merchant.
-     * @throws IOException When retrieval fails due to an IO error.
-     */
-    public List<MenuItem> getMerchantMenu(long merchantId) throws IOException {
-        List<MenuItem> all = catalogStore.readFrom();
-        return all.stream()
-                .filter(item -> item.getMerchantId() == merchantId)
-                .toList();
-    }
-
-    /**
-     * Gets all menu items from the catalog.
-     * @return List of all menu items.
-     * @throws IOException When retrieval fails due to an IO error.
-     */
-    public List<MenuItem> getAllMenuItems() throws IOException {
-        return catalogStore.readFrom();
+    public boolean rejectDelivery(long riderUuid, long orderId) throws IOException {
+        return orderService.rejectDelivery(riderUuid, orderId);
     }
 }

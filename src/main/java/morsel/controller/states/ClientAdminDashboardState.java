@@ -2,130 +2,100 @@ package morsel.controller.states;
 
 import morsel.controller.Client;
 import morsel.model.actors.Actor;
+import morsel.model.data.OrderEntry;
 import morsel.view.AdminDashboardPanel;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
 
 /**
- * Admin dashboard state for the client application.
- * Provides system management capabilities.
+ * Admin dashboard state managing platform users, orders, and live system KPIs.
  */
 public class ClientAdminDashboardState extends ClientState {
-    
+
     private final AdminDashboardPanel dashboardPanel;
     private final Client client;
-    
+
     public ClientAdminDashboardState(Client client) {
         super(client, Client.State.ADMIN_DASHBOARD);
         this.client = client;
-        
+
         Actor admin = client.getContext().actor;
-        this.dashboardPanel = new AdminDashboardPanel(
-            admin,
-            this::logout,
-            this::navigateToProfile
-        );
-        
-        setupEventListeners();
+        this.dashboardPanel = new AdminDashboardPanel(admin, this::logout, this::navigateToProfile, client.server);
+
+        dashboardPanel.getRefreshUsersButton().addActionListener(e -> refreshUsers(true));
+        dashboardPanel.getRefreshOrdersButton().addActionListener(e -> refreshOrders(true));
+        dashboardPanel.getViewOrderDetailsButton().addActionListener(e -> viewSelectedOrderDetails());
     }
-    
-    private void setupEventListeners() {
-        dashboardPanel.getRefreshUsersButton().addActionListener(e -> {
-            refreshUsers();
-        });
-        
-        dashboardPanel.getRefreshOrdersButton().addActionListener(e -> {
-            refreshOrders();
-        });
+
+    private void viewSelectedOrderDetails() {
+        OrderEntry selected = dashboardPanel.getSelectedOrder();
+        if (selected == null) {
+            UiComponents.showWarning(dashboardPanel, "Orders", "Please select an order to view.");
+            return;
+        }
+        UiComponents.showOrderDetailsDialog(dashboardPanel, selected, dashboardPanel.getLoadedUserNames());
     }
-    
-    private void refreshUsers() {
+
+    private void refreshUsers(boolean showFeedback) {
         try {
-            // In a real implementation:
-            // var users = client.server.getAllUsers();
-            // StringBuilder sb = new StringBuilder();
-            // for (var entry : users.values()) {
-            //     sb.append(String.format("User: %s (Role: %s)\n", entry.username, entry.role));
-            // }
-            // dashboardPanel.setUsersText(sb.toString());
-            
             dashboardPanel.refreshUsers();
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Users refreshed successfully.",
-                "Success",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            if (showFeedback) {
+                UiComponents.showInfo(dashboardPanel, "Success", "Users refreshed successfully.");
+            }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to refresh users: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to refresh users: " + ex.getMessage());
         }
     }
-    
-    private void refreshOrders() {
+
+    private void refreshOrders(boolean showFeedback) {
         try {
-            // In a real implementation:
-            // var orders = client.server.getAllOrders();
-            // StringBuilder sb = new StringBuilder();
-            // for (var entry : orders.values()) {
-            //     sb.append(String.format("Order #%d: %s (Customer: %d)\n", 
-            //         entry.orderId, entry.status, entry.customerId));
-            // }
-            // dashboardPanel.setOrdersText(sb.toString());
-            
             dashboardPanel.refreshOrders();
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Orders refreshed successfully.",
-                "Success",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            if (showFeedback) {
+                UiComponents.showInfo(dashboardPanel, "Success", "Orders refreshed successfully.");
+            }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to refresh orders: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
         }
     }
-    
+
     private void navigateToProfile() {
         client.transitionTo(new ClientProfileState(client));
     }
-    
+
     private void logout() {
-        client.backtrack(-1); // Go back to authentication
+        client.backtrack(-1);
     }
-    
+
     @Override
     public JPanel getView() {
         return dashboardPanel;
     }
-    
+
     @Override
     public void onEntry() {
-        refreshUsers();
-        refreshOrders();
+        refreshUsers(false);
+        refreshOrders(false);
+        dashboardPanel.refreshActiveRiders();
+        dashboardPanel.startRiderRefreshTimer();
     }
-    
+
     @Override
     public void onExit() {
-        // Clean up if needed
+        dashboardPanel.stopRiderRefreshTimer();
     }
-    
+
     @Override
     public void onSuspend() {
-        // Save state if needed
+        dashboardPanel.stopRiderRefreshTimer();
     }
-    
+
     @Override
     public void onResume() {
-        refreshUsers();
-        refreshOrders();
+        dashboardPanel.refreshUserDisplay();
+        refreshUsers(false);
+        refreshOrders(false);
+        dashboardPanel.refreshActiveRiders();
+        dashboardPanel.startRiderRefreshTimer();
     }
 }

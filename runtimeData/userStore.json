@@ -1,0 +1,21 @@
+[ {
+  "username" : "a",
+  "hashedPassword" : "WZRHGrsBESr8wYFZ9sx0tPURuZgG2lmzyvWpwXPKz8U=",
+  "role" : "ADMIN",
+  "uuid" : 1
+}, {
+  "username" : "customer",
+  "hashedPassword" : "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+  "role" : "CUSTOMER",
+  "uuid" : 5
+}, {
+  "username" : "rider",
+  "hashedPassword" : "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+  "role" : "RIDER",
+  "uuid" : 6
+}, {
+  "username" : "merchant",
+  "hashedPassword" : "pmWkWSBCL51Bfkhn79xPuKBKHz//H6B+mY6G9/eieuM=",
+  "role" : "MERCHANT",
+  "uuid" : 7
+} ]

@@ -1,0 +1,147 @@
+package morsel.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import morsel.model.data.MenuItem;
+
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Manages the menu item catalog and menu image persistence.
+ */
+public class CatalogService {
+
+    private static final long MAX_MENU_IMAGE_SIZE = 8L * 1024 * 1024;
+
+    private final IdGenerator idGenerator;
+    private final StorageService<List<MenuItem>> catalogStore;
+
+    public CatalogService(String dataDir, IdGenerator idGenerator) throws IOException {
+        this.idGenerator = idGenerator;
+        this.catalogStore = new StorageService<>(
+                dataDir + "/catalogStore.json",
+                new TypeReference<>() {},
+                ArrayList::new
+        );
+        Files.createDirectories(getMenuImageDirectory());
+    }
+
+    private Path getMenuImageDirectory() {
+        return Path.of("src", "main", "resources", "menu-images").toAbsolutePath().normalize();
+    }
+
+    public String saveMenuItemImage(byte[] imageBytes, String originalFileName) throws IOException {
+        if (imageBytes == null || imageBytes.length == 0) {
+            throw new IOException("No image was selected.");
+        }
+        if (imageBytes.length > MAX_MENU_IMAGE_SIZE) {
+            throw new IOException("Image must be 8 MB or smaller.");
+        }
+        if (originalFileName == null || originalFileName.isBlank()) {
+            throw new IOException("Invalid image filename.");
+        }
+        String lower = originalFileName.toLowerCase();
+        String ext = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? ".jpg"
+                : lower.endsWith(".png") ? ".png"
+                : lower.endsWith(".gif") ? ".gif"
+                : null;
+        if (ext == null) {
+            throw new IOException("Only JPG, JPEG, PNG, and GIF images are supported.");
+        }
+        if (ImageIO.read(new ByteArrayInputStream(imageBytes)) == null) {
+            throw new IOException("The selected file is not a valid image.");
+        }
+
+        Path imageDir = getMenuImageDirectory();
+        Files.createDirectories(imageDir);
+        String fileName = UUID.randomUUID() + ext;
+        Path dest = imageDir.resolve(fileName).normalize();
+        if (!dest.startsWith(imageDir)) {
+            throw new IOException("Invalid image destination.");
+        }
+        Files.write(dest, imageBytes);
+        return "menu-images/" + fileName;
+    }
+
+    public byte[] getMenuImageBytes(String relativePath) throws IOException {
+        if (relativePath == null || relativePath.isBlank()) {
+            return null;
+        }
+        String clean = relativePath.replace("\\", "/");
+        if (clean.startsWith("resources/")) {
+            clean = clean.substring("resources/".length());
+        }
+        if (clean.startsWith("menu-images/")) {
+            clean = clean.substring("menu-images/".length());
+        }
+        Path imageDir = getMenuImageDirectory();
+        Path path = imageDir.resolve(clean).normalize();
+        if (!path.startsWith(imageDir) || !Files.isRegularFile(path)) {
+            return null;
+        }
+        long size = Files.size(path);
+        return (size > 0 && size <= MAX_MENU_IMAGE_SIZE) ? Files.readAllBytes(path) : null;
+    }
+
+    public List<MenuItem> getCatalog() throws IOException {
+        return catalogStore.readFrom();
+    }
+
+    public List<MenuItem> searchCatalog(String query) throws IOException {
+        List<MenuItem> all = catalogStore.readFrom();
+        if (query == null || query.isBlank()) {
+            return all;
+        }
+        String q = query.toLowerCase().trim();
+        return all.stream()
+                .filter(item -> (item.getName() != null && item.getName().toLowerCase().contains(q))
+                        || (item.getDescription() != null && item.getDescription().toLowerCase().contains(q))
+                        || (item.getCategory() != null && item.getCategory().toLowerCase().contains(q)))
+                .toList();
+    }
+
+    public void addMenuItem(MenuItem item) throws IOException {
+        assert item != null;
+        if (item.getItemId() <= 0) {
+            item.setItemId(idGenerator.nextMenuItemId());
+        }
+        List<MenuItem> catalog = catalogStore.readFrom();
+        catalog.add(item);
+        catalogStore.writeTo(catalog);
+    }
+
+    public boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
+        assert updatedItem != null;
+        List<MenuItem> catalog = catalogStore.readFrom();
+        for (int i = 0; i < catalog.size(); i++) {
+            if (catalog.get(i).getItemId() == itemId) {
+                updatedItem.setItemId(itemId);
+                catalog.set(i, updatedItem);
+                catalogStore.writeTo(catalog);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean removeMenuItemById(long itemId) throws IOException {
+        List<MenuItem> catalog = catalogStore.readFrom();
+        boolean removed = catalog.removeIf(item -> item.getItemId() == itemId);
+        if (removed) {
+            catalogStore.writeTo(catalog);
+        }
+        return removed;
+    }
+
+    public List<MenuItem> getMerchantMenu(long merchantId) throws IOException {
+        return catalogStore.readFrom().stream()
+                .filter(item -> item.getMerchantId() == merchantId)
+                .toList();
+    }
+}
