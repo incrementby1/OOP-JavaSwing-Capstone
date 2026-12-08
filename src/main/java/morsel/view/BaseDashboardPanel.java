@@ -30,14 +30,16 @@ public abstract class BaseDashboardPanel extends JPanel {
 
     private void createNavigationPanel() {
         JPanel navigationPanel = new JPanel(new BorderLayout(0, 16));
-        navigationPanel.setBorder(BorderFactory.createEmptyBorder(20, 16, 20, 16));
-        navigationPanel.setPreferredSize(new Dimension(212, 0));
+        navigationPanel.setPreferredSize(new Dimension(198, 0));
         navigationPanel.putClientProperty(
                 FlatClientProperties.STYLE,
                 "background: $Morsel.sidebarBackground; border: 0,0,0,1, $Component.borderColor"
         );
 
-        // Top section: Brand + Identity + Primary Nav
+        JPanel innerRail = new JPanel(new BorderLayout(0, 16));
+        innerRail.setOpaque(false);
+        innerRail.setBorder(BorderFactory.createEmptyBorder(18, 14, 18, 14));
+
         JPanel topStack = new JPanel();
         topStack.setOpaque(false);
         topStack.setLayout(new BoxLayout(topStack, BoxLayout.Y_AXIS));
@@ -45,7 +47,7 @@ public abstract class BaseDashboardPanel extends JPanel {
         JPanel brandRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         brandRow.setOpaque(false);
         brandRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel logoIcon = new JLabel(ImageUtils.loadThumbnail("icons/icon-192.png", 28, 28));
+        JLabel logoIcon = new JLabel(ImageUtils.loadThumbnail("icons/icon-192.png", 30, 30));
         JLabel brandName = new JLabel("Morsel");
         brandName.setFont(new Font("Segoe UI", Font.BOLD, 17));
         brandRow.add(logoIcon);
@@ -54,7 +56,7 @@ public abstract class BaseDashboardPanel extends JPanel {
         topStack.add(Box.createVerticalStrut(14));
 
         welcomeLabel = new JLabel("Welcome, " + getActorDisplayName());
-        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
         welcomeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         topStack.add(welcomeLabel);
         topStack.add(Box.createVerticalStrut(3));
@@ -72,26 +74,25 @@ public abstract class BaseDashboardPanel extends JPanel {
         topStack.add(topSep);
         topStack.add(Box.createVerticalStrut(14));
 
-        JButton dashboardButton = createSidebarButton("Dashboard", true);
+        JButton dashboardButton = createSidebarButton("Dashboard", UiIcons.of(UiIcons.Kind.DASHBOARD), true);
         dashboardButton.addActionListener(e -> onDashboard());
         topStack.add(dashboardButton);
         topStack.add(Box.createVerticalStrut(8));
 
-        JButton profileButton = createSidebarButton("Profile", false);
+        JButton profileButton = createSidebarButton("Profile", UiIcons.of(UiIcons.Kind.PROFILE), false);
         profileButton.addActionListener(e -> onProfile.run());
         topStack.add(profileButton);
         topStack.add(Box.createVerticalStrut(8));
 
-        JButton logoutButton = createSidebarButton("Logout", false);
+        JButton logoutButton = createSidebarButton("Logout", UiIcons.of(UiIcons.Kind.LOGOUT), false);
         logoutButton.addActionListener(e -> {
             if (UiComponents.confirm(this, "Logout", "Are you sure you want to logout?")) {
                 onLogout.run();
             }
         });
         topStack.add(logoutButton);
-        navigationPanel.add(topStack, BorderLayout.NORTH);
+        innerRail.add(topStack, BorderLayout.NORTH);
 
-        // Bottom utility: divider + theme toggle
         JPanel bottomUtility = new JPanel();
         bottomUtility.setOpaque(false);
         bottomUtility.setLayout(new BoxLayout(bottomUtility, BoxLayout.Y_AXIS));
@@ -108,28 +109,30 @@ public abstract class BaseDashboardPanel extends JPanel {
             repaint();
         });
         themeButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-        themeButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        themeButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
         bottomUtility.add(themeButton);
 
-        navigationPanel.add(bottomUtility, BorderLayout.SOUTH);
+        innerRail.add(bottomUtility, BorderLayout.SOUTH);
+        navigationPanel.add(innerRail, BorderLayout.CENTER);
         add(navigationPanel, BorderLayout.WEST);
     }
 
-    private JButton createSidebarButton(String text, boolean active) {
-        JButton btn = new JButton(text);
+    private JButton createSidebarButton(String text, Icon icon, boolean active) {
+        JButton btn = new JButton(text, icon);
+        btn.setIconTextGap(10);
         btn.setHorizontalAlignment(SwingConstants.LEFT);
         btn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-        btn.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
         if (active) {
             btn.putClientProperty(
                     FlatClientProperties.STYLE,
-                    "background: $Morsel.navActiveBackground; foreground: $Morsel.navActiveForeground; font: bold"
+                    "background: $Morsel.navActiveBackground; foreground: $Morsel.navActiveForeground; margin: 7,12,7,12; font: bold"
             );
         } else {
             btn.putClientProperty(
                     FlatClientProperties.STYLE,
-                    "background: $Morsel.navItemBackground; border: 1,1,1,1, $Component.borderColor"
+                    "background: $Morsel.navItemBackground; foreground: $Label.foreground; margin: 7,12,7,12"
             );
         }
         return btn;
@@ -137,24 +140,15 @@ public abstract class BaseDashboardPanel extends JPanel {
 
     private void createContentPanel() {
         JPanel contentPanel = new JPanel(new BorderLayout());
-        contentPanel.setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(26, 32, 26, 32));
 
         JPanel headerPanel = new JPanel(new BorderLayout());
         headerPanel.setOpaque(false);
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 14, 0));
+        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 16, 0));
 
         JLabel titleLabel = new JLabel(getDashboardTitle());
         titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 26));
         headerPanel.add(titleLabel, BorderLayout.WEST);
-
-        JLabel roleBadge = new JLabel(actor.getRole().name() + " WORKSPACE");
-        roleBadge.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        roleBadge.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
-        roleBadge.putClientProperty(
-                FlatClientProperties.STYLE,
-                "background: $Morsel.toolbarBackground; foreground: $Morsel.secondaryForeground"
-        );
-        headerPanel.add(roleBadge, BorderLayout.EAST);
 
         contentPanel.add(headerPanel, BorderLayout.NORTH);
         contentPanel.add(createMainContent(), BorderLayout.CENTER);

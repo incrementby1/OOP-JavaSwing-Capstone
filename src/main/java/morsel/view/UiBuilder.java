@@ -3,10 +3,13 @@ package morsel.view;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -36,14 +39,13 @@ public final class UiBuilder {
     }
 
     /**
-     * Creates a Stitch-style rounded filter and action toolbar container.
+     * Creates a Stitch-style rounded filter and action toolbar container with preserved inner padding.
      */
     public static JPanel toolbarCard(JComponent leftGroup, JComponent rightGroup) {
         JPanel card = new JPanel(new BorderLayout(12, 0));
-        card.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
         card.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 14; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 14"
+                "arc: 12; background: $Morsel.toolbarBackground; border: 10,14,10,14, $Component.borderColor, 1, 12"
         );
         if (leftGroup != null) {
             card.add(leftGroup, BorderLayout.WEST);
@@ -54,6 +56,98 @@ public final class UiBuilder {
         return card;
     }
 
+    public static SegmentedTabs segmentedTabs() {
+        return new SegmentedTabs();
+    }
+
+    /**
+     * Stitch-style horizontal segmented pill tabs with CardLayout content body.
+     */
+    public static final class SegmentedTabs extends JPanel {
+        private final JPanel pillBar;
+        private final CardLayout cardLayout = new CardLayout();
+        private final JPanel body = new JPanel(cardLayout);
+        private final List<JButton> tabButtons = new ArrayList<>();
+        private final List<String> tabKeys = new ArrayList<>();
+        private int selectedIndex = 0;
+
+        public SegmentedTabs() {
+            setLayout(new BorderLayout(0, 14));
+            setOpaque(false);
+
+            pillBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
+            pillBar.putClientProperty(
+                    FlatClientProperties.STYLE,
+                    "arc: 10; background: $Morsel.tabContainerBackground; border: 1,1,1,1, $Component.borderColor, 1, 10"
+            );
+
+            JPanel barRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            barRow.setOpaque(false);
+            barRow.add(pillBar);
+
+            body.setOpaque(false);
+            add(barRow, BorderLayout.NORTH);
+            add(body, BorderLayout.CENTER);
+        }
+
+        public void addTab(String title, JComponent content) {
+            int idx = tabButtons.size();
+            String key = "TAB_" + idx;
+            JButton btn = new JButton(title);
+            btn.setFocusPainted(false);
+            btn.setBorder(BorderFactory.createEmptyBorder(6, 16, 6, 16));
+            btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            btn.addActionListener(e -> setSelectedIndex(idx));
+            tabButtons.add(btn);
+            tabKeys.add(key);
+            pillBar.add(btn);
+            body.add(content, key);
+            refreshTabStyles();
+        }
+
+        public void setSelectedIndex(int index) {
+            if (index < 0 || index >= tabKeys.size()) {
+                return;
+            }
+            selectedIndex = index;
+            cardLayout.show(body, tabKeys.get(index));
+            refreshTabStyles();
+        }
+
+        public int getTabCount() {
+            return tabButtons.size();
+        }
+
+        public String getTitleAt(int index) {
+            return tabButtons.get(index).getText();
+        }
+
+        public void setTitleAt(int index, String title) {
+            if (index >= 0 && index < tabButtons.size()) {
+                tabButtons.get(index).setText(title);
+            }
+        }
+
+        private void refreshTabStyles() {
+            for (int i = 0; i < tabButtons.size(); i++) {
+                JButton btn = tabButtons.get(i);
+                if (i == selectedIndex) {
+                    btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, null);
+                    btn.putClientProperty(
+                            FlatClientProperties.STYLE,
+                            "background: $Morsel.cardBackground; foreground: $Label.foreground; margin: 5,14,5,14; font: bold"
+                    );
+                } else {
+                    btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
+                    btn.putClientProperty(
+                            FlatClientProperties.STYLE,
+                            "background: $Morsel.tabContainerBackground; foreground: $Morsel.secondaryForeground; margin: 5,14,5,14; font: semibold"
+                    );
+                }
+            }
+        }
+    }
+
     /**
      * Wraps a TableBundle inside a rounded bordered container with a subtle row-count footer.
      */
@@ -61,14 +155,14 @@ public final class UiBuilder {
         JPanel card = new JPanel(new BorderLayout());
         card.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 14; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 14"
+                "arc: 12; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 12"
         );
         bundle.scrollPane().setBorder(BorderFactory.createEmptyBorder());
         card.add(bundle.scrollPane(), BorderLayout.CENTER);
 
         if (rowCountLabel != null || footerRight != null) {
             JPanel footer = new JPanel(new BorderLayout());
-            footer.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+            footer.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
             footer.putClientProperty(
                     FlatClientProperties.STYLE,
                     "background: $Morsel.toolbarBackground; border: 1,0,0,0, $Component.borderColor"
@@ -264,8 +358,23 @@ public final class UiBuilder {
 
             JTable table = new JTable(model);
             table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            table.setRowHeight(rowHeight);
+            table.setRowHeight(Math.max(rowHeight, 40));
             table.setFillsViewportHeight(true);
+            table.setShowHorizontalLines(true);
+            table.setShowVerticalLines(false);
+            table.setIntercellSpacing(new Dimension(0, 1));
+
+            var header = table.getTableHeader();
+            header.setPreferredSize(new Dimension(0, 38));
+            header.setFont(new Font("Segoe UI", Font.BOLD, 11));
+            header.setDefaultRenderer(createUpperHeaderRenderer(header.getDefaultRenderer()));
+
+            DefaultTableCellRenderer paddedText = UiComponents.createPaddedTextRenderer();
+            for (int c = 0; c < columns.length; c++) {
+                if (columnClasses.get(c) != ImageIcon.class) {
+                    table.getColumnModel().getColumn(c).setCellRenderer(paddedText);
+                }
+            }
 
             for (Map.Entry<Integer, int[]> entry : columnWidths.entrySet()) {
                 var col = table.getColumnModel().getColumn(entry.getKey());
@@ -285,6 +394,23 @@ public final class UiBuilder {
             }
 
             return new TableBundle(table, model, sorter, new JScrollPane(table));
+        }
+
+        private static DefaultTableCellRenderer createUpperHeaderRenderer(javax.swing.table.TableCellRenderer base) {
+            return new DefaultTableCellRenderer() {
+                @Override
+                public Component getTableCellRendererComponent(
+                        JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column
+                ) {
+                    Component comp = base.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+                    if (comp instanceof JLabel lbl) {
+                        lbl.setText(value != null ? value.toString().toUpperCase() : "");
+                        lbl.setHorizontalAlignment(SwingConstants.LEFT);
+                        lbl.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+                    }
+                    return comp;
+                }
+            };
         }
     }
 }

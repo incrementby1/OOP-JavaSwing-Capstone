@@ -67,14 +67,15 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
         toggleAvailabilityButton = new JButton("Go Online");
         toggleAvailabilityButton.addActionListener(e -> toggleAvailability());
         updateAvailabilityUI();
-        refreshButton = new JButton("Refresh");
+        refreshButton = new JButton("Refresh", UiIcons.of(UiIcons.Kind.REFRESH));
+        refreshButton.setIconTextGap(8);
 
         mainPanel.add(UiBuilder.toolbarCard(
                 UiBuilder.actionBar(FlowLayout.LEFT, availabilityLabel, toggleAvailabilityButton),
                 UiBuilder.actionBar(FlowLayout.RIGHT, refreshButton)
         ), BorderLayout.NORTH);
 
-        JTabbedPane tabbedPane = new JTabbedPane();
+        UiBuilder.SegmentedTabs tabbedPane = UiBuilder.segmentedTabs();
 
         // Available Deliveries
         UiBuilder.TableBundle availableBundle = UiBuilder.table("Order ID", "Merchant", "Customer", "Items", "Total", "Status")

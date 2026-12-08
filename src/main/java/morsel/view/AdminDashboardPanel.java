@@ -60,6 +60,7 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     private JPanel systemHealthRowsPanel;
     private JPanel systemActivityFeedPanel;
     private Timer riderRefreshTimer;
+    private UiBuilder.SegmentedTabs tabbedPane;
 
     private int cachedUsersCount = 0;
     private int cachedMerchantsCount = 0;
@@ -77,12 +78,12 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane = UiBuilder.segmentedTabs();
 
         // ==============================
         // USERS TAB (morsel_admin_dashboard)
         // ==============================
-        userSearchField = new JTextField(18);
+        userSearchField = new JTextField(20);
         userSearchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search username or ID...");
         userSearchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent e) { applyUsersFilter(); }
@@ -91,7 +92,8 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         });
         userRoleFilter = new JComboBox<>(new String[]{"All Roles", "ADMIN", "CUSTOMER", "MERCHANT", "RIDER"});
         userRoleFilter.addActionListener(e -> applyUsersFilter());
-        refreshUsersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Users"));
+        refreshUsersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Users", UiIcons.of(UiIcons.Kind.REFRESH)));
+        refreshUsersButton.setIconTextGap(8);
 
         JPanel usersToolbar = UiBuilder.toolbarCard(
                 UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), userSearchField, new JLabel("Role:"), userRoleFilter),
@@ -100,6 +102,7 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
         UiBuilder.TableBundle usersBundle = UiBuilder.table("User ID", "Username", "Role")
                 .columnClass(0, Long.class)
+                .statusColumn(2)
                 .sortable()
                 .build();
         usersTable = usersBundle.table();
@@ -133,7 +136,8 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         });
         orderStatusFilter.addActionListener(e -> applyOrdersFilter());
         viewOrderDetailsButton = new JButton("View Order Details");
-        refreshOrdersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Orders"));
+        refreshOrdersButton = UiComponents.stylePrimaryButton(new JButton("Refresh Orders", UiIcons.of(UiIcons.Kind.REFRESH)));
+        refreshOrdersButton.setIconTextGap(8);
 
         JPanel ordersToolbar = UiBuilder.toolbarCard(
                 UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Status:"), orderStatusFilter),
@@ -192,9 +196,13 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
                 null
         ));
 
-        JPanel mainPanel = new JPanel(new BorderLayout());
-        mainPanel.add(tabbedPane, BorderLayout.CENTER);
-        return mainPanel;
+        return tabbedPane;
+    }
+
+    public void selectTab(int index) {
+        if (tabbedPane != null) {
+            tabbedPane.setSelectedIndex(index);
+        }
     }
 
     private void applyUsersFilter() {

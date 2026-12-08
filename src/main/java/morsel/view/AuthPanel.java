@@ -126,9 +126,7 @@ public class AuthPanel extends JPanel {
         JButton btn = new JButton(label);
         btn.setPreferredSize(new Dimension(160, 40));
         btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_ROUND_RECT);
-        btn.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold");
-        return btn;
+        return UiComponents.stylePrimaryButton(btn);
     }
 
     private JButton createLinkButton(String label) {

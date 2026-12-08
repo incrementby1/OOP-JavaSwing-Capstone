@@ -75,9 +75,10 @@ public final class ThemeManager {
     public static JButton createThemeToggleButton(Component parent, Runnable afterToggle) {
         JButton button = new JButton();
         button.setFocusPainted(false);
+        button.setIconTextGap(8);
         button.putClientProperty(
                 FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold"
+                "background: $Morsel.accentButtonBg; foreground: $Morsel.accentButtonFg; font: bold"
         );
         syncToggleButtonLabel(button);
 
@@ -93,11 +94,13 @@ public final class ThemeManager {
     }
 
     /**
-     * Updates the label of a theme toggle button to match the active theme.
+     * Updates the label and vector icon of a theme toggle button to match the active theme.
      */
     public static void syncToggleButtonLabel(JButton button) {
         if (button != null) {
-            button.setText(isDarkMode() ? "☀ Light Mode" : "🌙 Dark Mode");
+            boolean dark = isDarkMode();
+            button.setText(dark ? "Light Mode" : "Dark Mode");
+            button.setIcon(UiIcons.of(dark ? UiIcons.Kind.SUN : UiIcons.Kind.MOON));
         }
     }
 
@@ -110,7 +113,7 @@ public final class ThemeManager {
     private static void syncButtonsInHierarchy(Component component) {
         if (component instanceof JButton btn) {
             String text = btn.getText();
-            if ("☀ Light Mode".equals(text) || "🌙 Dark Mode".equals(text)) {
+            if ("Light Mode".equals(text) || "Dark Mode".equals(text)) {
                 syncToggleButtonLabel(btn);
             }
         }

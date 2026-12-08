@@ -128,7 +128,7 @@ public class ProfilePanel extends JPanel {
         JPanel card = new JPanel(new GridBagLayout());
         card.setBorder(BorderFactory.createEmptyBorder(25, 30, 25, 30));
         card.putClientProperty(FlatClientProperties.STYLE,
-                "arc: 16; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 16");
+                "arc: 14; background: $Morsel.cardBackground; border: 20,24,20,24, $Component.borderColor, 1, 14");
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;

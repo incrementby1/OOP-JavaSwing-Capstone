@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public class CustomerDashboardPanel extends BaseDashboardPanel {
 
-    private JTabbedPane tabbedPane;
+    private UiBuilder.SegmentedTabs tabbedPane;
     private JTable ordersTable;
     private DefaultTableModel ordersTableModel;
     private JLabel ordersCountLabel;
@@ -65,7 +65,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        tabbedPane = new JTabbedPane();
+        tabbedPane = UiBuilder.segmentedTabs();
 
         // Orders Tab
         ordersTotalKpiLabel = new JLabel("0");
@@ -103,10 +103,12 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         // Menu Tab
         searchField = new JTextField(18);
         searchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search dishes, descriptions, or categories");
-        searchButton = UiComponents.stylePrimaryButton(new JButton("Search"));
+        searchButton = UiComponents.stylePrimaryButton(new JButton("Search", UiIcons.of(UiIcons.Kind.SEARCH)));
+        searchButton.setIconTextGap(8);
         clearSearchButton = new JButton("Clear");
         categoryFilter = new JComboBox<>(new String[]{"All Categories"});
-        refreshButton = new JButton("Refresh");
+        refreshButton = new JButton("Refresh", UiIcons.of(UiIcons.Kind.REFRESH));
+        refreshButton.setIconTextGap(8);
 
         JPanel menuToolbar = UiBuilder.toolbarCard(
                 UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), searchField, searchButton, clearSearchButton,
@@ -163,9 +165,7 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
                 cartToolbar
         ));
 
-        JPanel mainPanel = new JPanel(new BorderLayout());
-        mainPanel.add(tabbedPane, BorderLayout.CENTER);
-        return mainPanel;
+        return tabbedPane;
     }
 
     public void setOrders(List<OrderEntry> orders) {

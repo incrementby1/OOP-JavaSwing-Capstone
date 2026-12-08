@@ -40,25 +40,38 @@ public final class UiComponents {
     }
 
     /**
-     * Styles a primary CTA button using the active brand accent color.
+     * Styles a primary CTA button using the Stitch peach-terracotta container and dark espresso ink.
      */
     public static JButton stylePrimaryButton(JButton button) {
         button.putClientProperty(
                 FlatClientProperties.STYLE,
-                "background: $Component.accentColor; foreground: $Morsel.accentButtonFg; font: bold"
+                "background: $Morsel.accentButtonBg; foreground: $Morsel.accentButtonFg; margin: 6,14,6,14; font: bold"
         );
         return button;
     }
 
     /**
-     * Creates a theme-adaptive rounded card panel.
+     * Styles a secondary surface button matching Stitch's neutral surface-container buttons.
+     */
+    public static JButton styleSecondaryButton(JButton button) {
+        button.putClientProperty(
+                FlatClientProperties.STYLE,
+                "background: $Morsel.navItemBackground; foreground: $Label.foreground; margin: 6,14,6,14"
+        );
+        return button;
+    }
+
+    /**
+     * Creates a theme-adaptive rounded card panel with inner padding preserved via FlatLaf border insets.
      */
     public static JPanel createCardPanel(LayoutManager layout, int padding) {
         JPanel card = new JPanel(layout);
-        card.setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
         card.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 16; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 16"
+                String.format(
+                        "arc: 14; background: $Morsel.cardBackground; border: %d,%d,%d,%d, $Component.borderColor, 1, 14",
+                        padding, padding, padding, padding
+                )
         );
         return card;
     }
@@ -85,22 +98,35 @@ public final class UiComponents {
         JPanel split = new JPanel(new GridBagLayout());
         split.setOpaque(false);
 
-        JPanel leftCard = createCardPanel(new BorderLayout(0, 12), 18);
+        JPanel leftCard = createCardPanel(new BorderLayout(0, 14), 18);
         JLabel leftHeader = new JLabel(leftTitle);
         leftHeader.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        leftCard.add(leftHeader, BorderLayout.NORTH);
-        leftCard.add(leftContent, BorderLayout.CENTER);
+        JPanel leftHeaderWrap = new JPanel(new BorderLayout());
+        leftHeaderWrap.setOpaque(false);
+        leftHeaderWrap.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        leftHeaderWrap.add(leftHeader, BorderLayout.WEST);
+        JPanel leftBodyWrap = new JPanel(new BorderLayout());
+        leftBodyWrap.setOpaque(false);
+        leftBodyWrap.add(leftContent, BorderLayout.NORTH);
+        leftCard.add(leftHeaderWrap, BorderLayout.NORTH);
+        leftCard.add(leftBodyWrap, BorderLayout.CENTER);
 
-        JPanel rightCard = new JPanel(new BorderLayout(0, 12));
-        rightCard.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
+        JPanel rightCard = new JPanel(new BorderLayout(0, 14));
         rightCard.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 16; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 16"
+                "arc: 14; background: $Morsel.toolbarBackground; border: 18,18,18,18, $Component.borderColor, 1, 14"
         );
         JLabel rightHeader = new JLabel(rightTitle);
         rightHeader.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        rightCard.add(rightHeader, BorderLayout.NORTH);
-        rightCard.add(rightContent, BorderLayout.CENTER);
+        JPanel rightHeaderWrap = new JPanel(new BorderLayout());
+        rightHeaderWrap.setOpaque(false);
+        rightHeaderWrap.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        rightHeaderWrap.add(rightHeader, BorderLayout.WEST);
+        JPanel rightBodyWrap = new JPanel(new BorderLayout());
+        rightBodyWrap.setOpaque(false);
+        rightBodyWrap.add(rightContent, BorderLayout.NORTH);
+        rightCard.add(rightHeaderWrap, BorderLayout.NORTH);
+        rightCard.add(rightBodyWrap, BorderLayout.CENTER);
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridy = 0;
@@ -124,10 +150,10 @@ public final class UiComponents {
      */
     public static JPanel createStatusRow(String title, String subtitle, String badgeText, boolean positive) {
         JPanel row = new JPanel(new BorderLayout(12, 0));
-        row.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
         row.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 12; background: $Morsel.toolbarBackground; border: 1,1,1,1, $Component.borderColor, 1, 12"
+                "arc: 10; background: $Morsel.toolbarBackground; border: 12,14,12,14, $Component.borderColor, 1, 10"
         );
 
         JPanel textCol = new JPanel();
@@ -139,13 +165,17 @@ public final class UiComponents {
         subLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         subLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
         textCol.add(titleLbl);
-        textCol.add(Box.createVerticalStrut(2));
+        textCol.add(Box.createVerticalStrut(3));
         textCol.add(subLbl);
 
         JLabel pill = createStatusPill();
         styleStatusPill(pill, badgeText, positive);
+        JPanel pillWrap = new JPanel(new GridBagLayout());
+        pillWrap.setOpaque(false);
+        pillWrap.add(pill);
+
         row.add(textCol, BorderLayout.CENTER);
-        row.add(pill, BorderLayout.EAST);
+        row.add(pillWrap, BorderLayout.EAST);
         return row;
     }
 
@@ -155,18 +185,19 @@ public final class UiComponents {
     public static JPanel createFeedItem(String tag, String summary) {
         JPanel item = new JPanel();
         item.setLayout(new BoxLayout(item, BoxLayout.Y_AXIS));
-        item.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
+        item.setAlignmentX(Component.LEFT_ALIGNMENT);
         item.putClientProperty(
                 FlatClientProperties.STYLE,
-                "arc: 10; background: $Morsel.cardBackground; border: 1,1,1,1, $Component.borderColor, 1, 10"
+                "arc: 10; background: $Morsel.cardBackground; border: 10,12,10,12, $Component.borderColor, 1, 10"
         );
         JLabel tagLbl = new JLabel(tag);
         tagLbl.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        tagLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: $Component.accentColor");
+        tagLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: $Component.focusColor");
         JLabel sumLbl = new JLabel(summary);
         sumLbl.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         item.add(tagLbl);
-        item.add(Box.createVerticalStrut(2));
+        item.add(Box.createVerticalStrut(3));
         item.add(sumLbl);
         return item;
     }
@@ -247,7 +278,7 @@ public final class UiComponents {
                 bg = positive ? new Color(0xDC, 0xFC, 0xE7) : new Color(0xFE, 0xE2, 0xE2);
             }
             g2.setColor(bg);
-            int arc = getHeight();
+            int arc = Math.min(getHeight(), 14);
             g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
             g2.dispose();
             super.paintComponent(g);
@@ -255,54 +286,93 @@ public final class UiComponents {
     }
 
     /**
-     * Returns a JTable cell renderer that displays Order.Status values with color-coded badges.
+     * Returns a JTable cell renderer that paints a compact centered pill badge inside clean table rows.
      */
     public static DefaultTableCellRenderer createStatusBadgeRenderer() {
+        return new PillCellRenderer();
+    }
+
+    /**
+     * Returns a JTable cell renderer for left-aligned text cells with Stitch horizontal padding.
+     */
+    public static DefaultTableCellRenderer createPaddedTextRenderer() {
         return new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(
-                    JTable table,
-                    Object value,
-                    boolean isSelected,
-                    boolean hasFocus,
-                    int row,
-                    int column
+                    JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column
             ) {
                 JLabel label = (JLabel) super.getTableCellRendererComponent(
                         table, value, isSelected, hasFocus, row, column
                 );
-                label.setHorizontalAlignment(SwingConstants.CENTER);
-                label.setFont(new Font("Segoe UI", Font.BOLD, 12));
-
-                if (!isSelected && value != null) {
-                    String status = value.toString();
-                    Color[] palette = resolveStatusColors(status);
-                    label.setBackground(palette[0]);
-                    label.setForeground(palette[1]);
-                }
+                label.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
                 return label;
             }
         };
     }
 
+    private static final class PillCellRenderer extends DefaultTableCellRenderer {
+        private Color pillBg;
+        private Color pillFg;
+        private String pillText = "";
+
+        PillCellRenderer() {
+            setOpaque(true);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column
+        ) {
+            super.getTableCellRendererComponent(table, "", isSelected, hasFocus, row, column);
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+            pillText = value != null ? value.toString() : "";
+            Color[] colors = resolveStatusColors(pillText);
+            pillBg = colors[0];
+            pillFg = colors[1];
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (pillText == null || pillText.isEmpty()) {
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setFont(new Font("Segoe UI", Font.BOLD, 11));
+            FontMetrics fm = g2.getFontMetrics();
+            int padX = 10;
+            int pillW = fm.stringWidth(pillText) + padX * 2;
+            int pillH = 22;
+            int x = 14;
+            int y = (getHeight() - pillH) / 2;
+
+            g2.setColor(pillBg);
+            g2.fillRoundRect(x, y, pillW, pillH, 8, 8);
+            g2.setColor(pillFg);
+            int textY = y + ((pillH - fm.getHeight()) / 2) + fm.getAscent();
+            g2.drawString(pillText, x + padX, textY);
+            g2.dispose();
+        }
+    }
+
     /**
-     * Maps a status string to [background, foreground] from the active FlatLaf theme defaults.
+     * Maps a status or role string to [background, foreground] from the active FlatLaf theme defaults.
      */
     public static Color[] resolveStatusColors(String status) {
         String keyPrefix = switch (status) {
             case "DELIVERED", "RECEIVED" -> "Morsel.status.success";
             case "DRIVER_ASSIGNMENT", "DELIVERY" -> "Morsel.status.info";
             case "CANCELLED" -> "Morsel.status.danger";
+            case "ADMIN", "CUSTOMER", "MERCHANT", "RIDER" -> "Morsel.pillNeutral";
             default -> "Morsel.status.warning";
         };
-        Color bg = UIManager.getColor(keyPrefix + "Bg");
-        Color fg = UIManager.getColor(keyPrefix + "Fg");
-        if (bg == null) {
-            bg = UIManager.getColor("Table.background");
-        }
-        if (fg == null) {
-            fg = UIManager.getColor("Table.foreground");
-        }
+        Color bg = UIManager.getColor(keyPrefix.equals("Morsel.pillNeutral") ? "Morsel.pillNeutralBg" : keyPrefix + "Bg");
+        Color fg = UIManager.getColor(keyPrefix.equals("Morsel.pillNeutral") ? "Morsel.pillNeutralFg" : keyPrefix + "Fg");
+        if (bg == null) bg = UIManager.getColor("Table.background");
+        if (fg == null) fg = UIManager.getColor("Table.foreground");
         return new Color[]{bg, fg};
     }
 

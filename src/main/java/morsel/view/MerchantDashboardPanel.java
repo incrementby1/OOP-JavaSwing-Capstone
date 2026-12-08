@@ -58,8 +58,7 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        JPanel mainPanel = new JPanel(new BorderLayout());
-        JTabbedPane tabbedPane = new JTabbedPane();
+        UiBuilder.SegmentedTabs tabbedPane = UiBuilder.segmentedTabs();
 
         // Orders Tab
         ordersStripTotalLabel = new JLabel("0");
@@ -75,7 +74,8 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
         markPreparingButton = new JButton("Mark Preparing");
         readyForPickupButton = UiComponents.stylePrimaryButton(new JButton("Ready (Assign Rider)"));
         cancelOrderButton = new JButton("Cancel Order");
-        refreshButton = new JButton("Refresh");
+        refreshButton = new JButton("Refresh", UiIcons.of(UiIcons.Kind.REFRESH));
+        refreshButton.setIconTextGap(8);
 
         JPanel ordersToolbar = UiBuilder.toolbarCard(
                 UiBuilder.actionBar(FlowLayout.LEFT, viewOrderDetailsButton, markPreparingButton, readyForPickupButton, cancelOrderButton),
@@ -152,8 +152,7 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
                 null
         ));
 
-        mainPanel.add(tabbedPane, BorderLayout.CENTER);
-        return mainPanel;
+        return tabbedPane;
     }
 
     @Override
