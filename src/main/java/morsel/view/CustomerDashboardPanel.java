@@ -7,7 +7,6 @@ import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.ArrayList;
@@ -15,26 +14,24 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Customer dashboard panel built with UiBuilder for orders, menu browsing, and cart checkout.
+ */
 public class CustomerDashboardPanel extends BaseDashboardPanel {
 
     private JTabbedPane tabbedPane;
-
     private JTable ordersTable;
     private DefaultTableModel ordersTableModel;
-
     private JTable menuTable;
     private DefaultTableModel menuTableModel;
-
     private JTable cartTable;
     private DefaultTableModel cartTableModel;
-
     private JLabel cartTotalLabel;
 
     private JButton refreshButton;
     private JButton searchButton;
     private JButton clearSearchButton;
     private JTextField searchField;
-
     private JComboBox<String> categoryFilter;
 
     private JButton addToCartButton;
@@ -43,20 +40,14 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
     private JButton increaseCartQuantityButton;
     private JButton clearCartButton;
     private JButton checkoutButton;
-
     private JButton cancelOrderButton;
     private JButton confirmReceivedButton;
     private JButton viewOrderDetailsButton;
-
     private JSpinner quantitySpinner;
 
     private List<MenuItem> displayedMenuItems = new ArrayList<>();
 
-    public CustomerDashboardPanel(
-            Customer customer,
-            Runnable onLogout,
-            Runnable onProfile
-    ) {
+    public CustomerDashboardPanel(Customer customer, Runnable onLogout, Runnable onProfile) {
         super(customer, onLogout, onProfile);
     }
 
@@ -67,246 +58,88 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        JPanel mainPanel = new JPanel(new BorderLayout());
-
         tabbedPane = new JTabbedPane();
 
-        // ORDERS TAB
-        JPanel ordersPanel = new JPanel(new BorderLayout(10, 10));
-        ordersPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        JLabel ordersLabel = new JLabel("Your Orders");
-        ordersLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        ordersPanel.add(ordersLabel, BorderLayout.NORTH);
-
-        String[] orderColumns = {
-                "Order ID", "Status", "Items", "Total"
-        };
-
-        ordersTableModel = new DefaultTableModel(orderColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-
-        ordersTable = new JTable(ordersTableModel);
-        ordersTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        ordersTable.setRowHeight(32);
-        ordersTable.getColumnModel().getColumn(1).setCellRenderer(UiComponents.createStatusBadgeRenderer());
-
-        ordersPanel.add(
-                new JScrollPane(ordersTable),
-                BorderLayout.CENTER
-        );
-
-        JPanel orderActions = new JPanel(
-                new FlowLayout(FlowLayout.LEFT)
-        );
+        // Orders Tab
+        UiBuilder.TableBundle ordersBundle = UiBuilder.table("Order ID", "Status", "Items", "Total")
+                .statusColumn(1)
+                .build();
+        ordersTable = ordersBundle.table();
+        ordersTableModel = ordersBundle.model();
 
         viewOrderDetailsButton = new JButton("View Details");
         cancelOrderButton = new JButton("Cancel Order");
         confirmReceivedButton = new JButton("Confirm Received");
+        tabbedPane.addTab("Orders", UiBuilder.tabSection(
+                "Your Orders",
+                null,
+                ordersBundle.scrollPane(),
+                UiBuilder.actionBar(FlowLayout.LEFT, viewOrderDetailsButton, cancelOrderButton, confirmReceivedButton)
+        ));
 
-        orderActions.add(viewOrderDetailsButton);
-        orderActions.add(cancelOrderButton);
-        orderActions.add(confirmReceivedButton);
-
-        ordersPanel.add(orderActions, BorderLayout.SOUTH);
-
-        tabbedPane.addTab("Orders", ordersPanel);
-
-        // MENU TAB
-        JPanel menuPanel = new JPanel(new BorderLayout(10, 10));
-        menuPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        JPanel menuTopPanel = new JPanel(new BorderLayout(5, 5));
-
-        JLabel menuLabel = new JLabel("Available Menu Items");
-        menuLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        menuTopPanel.add(menuLabel, BorderLayout.NORTH);
-
-        JPanel searchPanel = new JPanel(
-                new FlowLayout(FlowLayout.LEFT)
-        );
-
+        // Menu Tab
         searchField = new JTextField(16);
         searchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search dishes, descriptions, or categories");
         searchButton = new JButton("Search");
         clearSearchButton = new JButton("Clear");
+        categoryFilter = new JComboBox<>(new String[]{"All Categories"});
         refreshButton = new JButton("Refresh");
 
-        categoryFilter = new JComboBox<>();
-        categoryFilter.addItem("All Categories");
+        JPanel searchBar = UiBuilder.actionBar(FlowLayout.LEFT,
+                new JLabel("Search:"), searchField, searchButton, clearSearchButton,
+                new JLabel("Category:"), categoryFilter, refreshButton);
 
-        searchPanel.add(new JLabel("Search:"));
-        searchPanel.add(searchField);
-        searchPanel.add(searchButton);
-        searchPanel.add(clearSearchButton);
-        searchPanel.add(new JLabel("Category:"));
-        searchPanel.add(categoryFilter);
-        searchPanel.add(refreshButton);
+        UiBuilder.TableBundle menuBundle = UiBuilder.table("Image", "Name", "Merchant", "Description", "Price", "Category")
+                .columnClass(0, ImageIcon.class)
+                .columnWidth(0, 70, 84)
+                .rowHeight(60)
+                .build();
+        menuTable = menuBundle.table();
+        menuTableModel = menuBundle.model();
 
-        menuTopPanel.add(searchPanel, BorderLayout.SOUTH);
-        menuPanel.add(menuTopPanel, BorderLayout.NORTH);
-
-        String[] menuColumns = {
-                "Image", "Name", "Merchant", "Description", "Price", "Category"
-        };
-
-        menuTableModel = new DefaultTableModel(menuColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-
-            @Override
-            public Class<?> getColumnClass(int column) {
-                return column == 0 ? ImageIcon.class : Object.class;
-            }
-        };
-
-        menuTable = new JTable(menuTableModel);
-        menuTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        menuTable.setRowHeight(60);
-
-        menuTable.getColumnModel().getColumn(0).setPreferredWidth(70);
-        menuTable.getColumnModel().getColumn(0).setMaxWidth(84);
-
-        menuTable.getColumnModel()
-                .getColumn(0)
-                .setCellRenderer(new DefaultTableCellRenderer() {
-                    @Override
-                    public Component getTableCellRendererComponent(
-                            JTable table,
-                            Object value,
-                            boolean isSelected,
-                            boolean hasFocus,
-                            int row,
-                            int column
-                    ) {
-                        JLabel label = (JLabel) super
-                                .getTableCellRendererComponent(
-                                        table,
-                                        "",
-                                        isSelected,
-                                        hasFocus,
-                                        row,
-                                        column
-                                );
-
-                        label.setHorizontalAlignment(SwingConstants.CENTER);
-                        label.setVerticalAlignment(SwingConstants.CENTER);
-                        label.setIcon(
-                                value instanceof ImageIcon
-                                        ? (ImageIcon) value
-                                        : null
-                        );
-
-                        return label;
-                    }
-                });
-
-        menuPanel.add(
-                new JScrollPane(menuTable),
-                BorderLayout.CENTER
-        );
-
-        JPanel menuActions = new JPanel(
-                new FlowLayout(FlowLayout.LEFT)
-        );
-
-        quantitySpinner = new JSpinner(
-                new SpinnerNumberModel(1, 1, 99, 1)
-        );
-
+        quantitySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1));
         addToCartButton = new JButton("Add to Cart");
+        tabbedPane.addTab("Menu", UiBuilder.tabSection(
+                "Available Menu Items",
+                searchBar,
+                menuBundle.scrollPane(),
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Quantity:"), quantitySpinner, addToCartButton)
+        ));
 
-        menuActions.add(new JLabel("Quantity:"));
-        menuActions.add(quantitySpinner);
-        menuActions.add(addToCartButton);
-
-        menuPanel.add(menuActions, BorderLayout.SOUTH);
-
-        tabbedPane.addTab("Menu", menuPanel);
-
-        // CART TAB
-        JPanel cartPanel = new JPanel(new BorderLayout(10, 10));
-        cartPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        JLabel cartLabel = new JLabel("Your Cart");
-        cartLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        cartPanel.add(cartLabel, BorderLayout.NORTH);
-
-        String[] cartColumns = {
-                "Item", "Unit Price", "Qty", "Subtotal"
-        };
-
-        cartTableModel = new DefaultTableModel(cartColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-
-        cartTable = new JTable(cartTableModel);
-        cartTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-
-        cartPanel.add(
-                new JScrollPane(cartTable),
-                BorderLayout.CENTER
-        );
-
-        JPanel cartBottomPanel = new JPanel(new BorderLayout());
+        // Cart Tab
+        UiBuilder.TableBundle cartBundle = UiBuilder.table("Item", "Unit Price", "Qty", "Subtotal").build();
+        cartTable = cartBundle.table();
+        cartTableModel = cartBundle.model();
 
         cartTotalLabel = new JLabel("Total: $0.00");
         cartTotalLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
-
-        cartBottomPanel.add(cartTotalLabel, BorderLayout.WEST);
-
-        JPanel cartButtons = new JPanel(
-                new FlowLayout(FlowLayout.RIGHT)
-        );
-
         decreaseCartQuantityButton = new JButton("-");
         increaseCartQuantityButton = new JButton("+");
         removeFromCartButton = new JButton("Remove");
         clearCartButton = new JButton("Clear Cart");
         checkoutButton = new JButton("Checkout");
 
-        cartButtons.add(decreaseCartQuantityButton);
-        cartButtons.add(increaseCartQuantityButton);
-        cartButtons.add(removeFromCartButton);
-        cartButtons.add(clearCartButton);
-        cartButtons.add(checkoutButton);
+        JPanel cartFooter = new JPanel(new BorderLayout());
+        cartFooter.setOpaque(false);
+        cartFooter.add(cartTotalLabel, BorderLayout.WEST);
+        cartFooter.add(UiBuilder.actionBar(FlowLayout.RIGHT,
+                decreaseCartQuantityButton, increaseCartQuantityButton, removeFromCartButton, clearCartButton, checkoutButton),
+                BorderLayout.EAST);
 
-        cartBottomPanel.add(cartButtons, BorderLayout.EAST);
-        cartPanel.add(cartBottomPanel, BorderLayout.SOUTH);
+        tabbedPane.addTab("Cart (0)", UiBuilder.tabSection("Your Cart", null, cartBundle.scrollPane(), cartFooter));
 
-        tabbedPane.addTab("Cart (0)", cartPanel);
-
+        JPanel mainPanel = new JPanel(new BorderLayout());
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
-
         return mainPanel;
     }
 
     public void setOrders(List<OrderEntry> orders) {
         ordersTableModel.setRowCount(0);
-
         for (OrderEntry entry : orders) {
-            int itemCount = 0;
-            double total = 0.0;
-
-            if (entry.order != null) {
-                total = entry.order.totalPrice;
-
-                if (entry.order.items != null) {
-                    itemCount = entry.order.items.stream()
-                            .mapToInt(item -> item.quantity)
-                            .sum();
-                }
-            }
-
+            int itemCount = (entry.order != null && entry.order.items != null)
+                    ? entry.order.items.stream().mapToInt(item -> item.quantity).sum()
+                    : 0;
+            double total = entry.order != null ? entry.order.totalPrice : 0.0;
             ordersTableModel.addRow(new Object[]{
                     "#" + entry.orderId,
                     entry.status != null ? entry.status.name() : "UNKNOWN",
@@ -323,13 +156,11 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
     public void setMenuItems(List<MenuItem> items, Map<Long, String> merchantNames) {
         menuTableModel.setRowCount(0);
         displayedMenuItems = new ArrayList<>(items);
-
         for (MenuItem item : displayedMenuItems) {
-            String merchantLabel = UiComponents.formatUserReference(item.getMerchantId(), merchantNames);
             menuTableModel.addRow(new Object[]{
                     ImageUtils.loadThumbnail(item.getImagePath(), 48, 48),
                     item.getName(),
-                    merchantLabel,
+                    UiComponents.formatUserReference(item.getMerchantId(), merchantNames),
                     item.getDescription(),
                     String.format("$%.2f", item.getPrice()),
                     item.getCategory()
@@ -337,21 +168,11 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
         }
     }
 
-    /**
-     * Updates the cart table, total, and live Cart (N) tab badge.
-     * N represents total units, not distinct product rows.
-     */
-    public void setCartItems(
-            List<Order.LineItem> items,
-            double total
-    ) {
+    public void setCartItems(List<Order.LineItem> items, double total) {
         cartTableModel.setRowCount(0);
-
-        int totalQuantity = 0;
-
+        int totalQty = 0;
         for (Order.LineItem item : items) {
-            totalQuantity += item.quantity;
-
+            totalQty += item.quantity;
             cartTableModel.addRow(new Object[]{
                     item.name,
                     String.format("$%.2f", item.unitPrice),
@@ -359,164 +180,67 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
                     String.format("$%.2f", item.subtotal())
             });
         }
-
-        cartTotalLabel.setText(
-                String.format("Total: $%.2f", total)
-        );
-
-        int cartTabIndex = tabbedPane.indexOfTab("Cart (0)");
-
-        if (cartTabIndex < 0) {
-            for (int i = 0; i < tabbedPane.getTabCount(); i++) {
-                String title = tabbedPane.getTitleAt(i);
-
-                if (title.startsWith("Cart")) {
-                    cartTabIndex = i;
-                    break;
-                }
+        cartTotalLabel.setText(String.format("Total: $%.2f", total));
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            if (tabbedPane.getTitleAt(i).startsWith("Cart")) {
+                tabbedPane.setTitleAt(i, "Cart (" + totalQty + ")");
+                break;
             }
-        }
-
-        if (cartTabIndex >= 0) {
-            tabbedPane.setTitleAt(
-                    cartTabIndex,
-                    "Cart (" + totalQuantity + ")"
-            );
         }
     }
 
     public void setCategoryOptions(List<String> categories) {
-        String selectedCategory = getSelectedCategory();
-
+        String selected = getSelectedCategory();
         categoryFilter.removeAllItems();
         categoryFilter.addItem("All Categories");
-
         for (String category : categories) {
             if (category != null && !category.isBlank()) {
                 categoryFilter.addItem(category);
             }
         }
-
-        if (selectedCategory != null) {
-            categoryFilter.setSelectedItem(selectedCategory);
-
-            if (categoryFilter.getSelectedIndex() < 0) {
-                categoryFilter.setSelectedIndex(0);
-            }
+        categoryFilter.setSelectedItem(selected);
+        if (categoryFilter.getSelectedIndex() < 0) {
+            categoryFilter.setSelectedIndex(0);
         }
     }
 
     public String getSelectedCategory() {
         Object selected = categoryFilter.getSelectedItem();
-
         return selected == null ? "All Categories" : selected.toString();
     }
 
-    public void showMenuTab() {
-        tabbedPane.setSelectedIndex(1);
-    }
-
-    public void showOrdersTab() {
-        tabbedPane.setSelectedIndex(0);
-    }
-
-    public int getSelectedOrderRow() {
-        return ordersTable.getSelectedRow();
-    }
-
-    public int getSelectedMenuRow() {
-        return menuTable.getSelectedRow();
-    }
-
-    public int getSelectedCartRow() {
-        return cartTable.getSelectedRow();
-    }
+    public void showMenuTab() { tabbedPane.setSelectedIndex(1); }
+    public void showOrdersTab() { tabbedPane.setSelectedIndex(0); }
+    public int getSelectedOrderRow() { return ordersTable.getSelectedRow(); }
+    public int getSelectedMenuRow() { return menuTable.getSelectedRow(); }
+    public int getSelectedCartRow() { return cartTable.getSelectedRow(); }
 
     public MenuItem getSelectedMenuItem() {
         int row = menuTable.getSelectedRow();
-
-        if (row < 0 || row >= displayedMenuItems.size()) {
-            return null;
-        }
-
-        return displayedMenuItems.get(row);
+        return (row >= 0 && row < displayedMenuItems.size()) ? displayedMenuItems.get(row) : null;
     }
 
-    public int getSelectedQuantity() {
-        return (Integer) quantitySpinner.getValue();
-    }
-
-    public void clearSearchField() {
-        searchField.setText("");
-    }
-
-    public void showOrderDetails(OrderEntry entry) {
-        showOrderDetails(entry, Collections.emptyMap());
-    }
-
+    public int getSelectedQuantity() { return (Integer) quantitySpinner.getValue(); }
+    public void clearSearchField() { searchField.setText(""); }
     public void showOrderDetails(OrderEntry entry, Map<Long, String> userNames) {
         UiComponents.showOrderDetailsDialog(this, entry, userNames);
     }
 
-    public JTextField getSearchField() {
-        return searchField;
-    }
-
-    public JButton getRefreshButton() {
-        return refreshButton;
-    }
-
-    public JButton getSearchButton() {
-        return searchButton;
-    }
-
-    public JButton getClearSearchButton() {
-        return clearSearchButton;
-    }
-
-    public JComboBox<String> getCategoryFilter() {
-        return categoryFilter;
-    }
-
-    public JButton getAddToCartButton() {
-        return addToCartButton;
-    }
-
-    public JButton getRemoveFromCartButton() {
-        return removeFromCartButton;
-    }
-
-    public JButton getDecreaseCartQuantityButton() {
-        return decreaseCartQuantityButton;
-    }
-
-    public JButton getIncreaseCartQuantityButton() {
-        return increaseCartQuantityButton;
-    }
-
-    public JButton getClearCartButton() {
-        return clearCartButton;
-    }
-
-    public JButton getCheckoutButton() {
-        return checkoutButton;
-    }
-
-    public JButton getCancelOrderButton() {
-        return cancelOrderButton;
-    }
-
-    public JButton getConfirmReceivedButton() {
-        return confirmReceivedButton;
-    }
-
-    public JButton getViewOrderDetailsButton() {
-        return viewOrderDetailsButton;
-    }
-
-    public String getSearchQuery() {
-        return searchField.getText().trim();
-    }
+    public JTextField getSearchField() { return searchField; }
+    public JButton getRefreshButton() { return refreshButton; }
+    public JButton getSearchButton() { return searchButton; }
+    public JButton getClearSearchButton() { return clearSearchButton; }
+    public JComboBox<String> getCategoryFilter() { return categoryFilter; }
+    public JButton getAddToCartButton() { return addToCartButton; }
+    public JButton getRemoveFromCartButton() { return removeFromCartButton; }
+    public JButton getDecreaseCartQuantityButton() { return decreaseCartQuantityButton; }
+    public JButton getIncreaseCartQuantityButton() { return increaseCartQuantityButton; }
+    public JButton getClearCartButton() { return clearCartButton; }
+    public JButton getCheckoutButton() { return checkoutButton; }
+    public JButton getCancelOrderButton() { return cancelOrderButton; }
+    public JButton getConfirmReceivedButton() { return confirmReceivedButton; }
+    public JButton getViewOrderDetailsButton() { return viewOrderDetailsButton; }
+    public String getSearchQuery() { return searchField.getText().trim(); }
 
     @Override
     protected void onDashboard() {

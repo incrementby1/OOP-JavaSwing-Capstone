@@ -16,8 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rider dashboard state for the client application.
- * Manages delivery operations for riders.
+ * Rider dashboard state managing delivery acceptance, tracking, and history.
  */
 public class ClientRiderDashboardState extends ClientState {
 
@@ -25,138 +24,76 @@ public class ClientRiderDashboardState extends ClientState {
     private final Client client;
     private List<OrderEntry> availableDeliveries = new ArrayList<>();
     private List<OrderEntry> currentDeliveries = new ArrayList<>();
-    private List<OrderEntry> deliveryHistory = new ArrayList<>();
 
     public ClientRiderDashboardState(Client client) {
         super(client, Client.State.RIDER_DASHBOARD);
         this.client = client;
 
         Rider rider = (Rider) client.getContext().actor;
-        this.dashboardPanel = new RiderDashboardPanel(
-            rider,
-            this::logout,
-            this::navigateToProfile,
-            client.server
-        );
-
+        this.dashboardPanel = new RiderDashboardPanel(rider, this::logout, this::navigateToProfile, client.server);
         setupEventListeners();
     }
 
     private void setupEventListeners() {
         dashboardPanel.getRefreshButton().addActionListener(e -> refreshDeliveries(true));
-        dashboardPanel.getViewAvailableDetailsButton().addActionListener(e -> viewAvailableDeliveryDetails());
+        dashboardPanel.getViewAvailableDetailsButton().addActionListener(e -> viewDetails(dashboardPanel.getSelectedAvailableRow(), availableDeliveries));
         dashboardPanel.getAcceptButton().addActionListener(e -> acceptSelectedDelivery());
         dashboardPanel.getRejectButton().addActionListener(e -> rejectSelectedDelivery());
-        dashboardPanel.getViewCurrentDetailsButton().addActionListener(e -> viewCurrentDeliveryDetails());
+        dashboardPanel.getViewCurrentDetailsButton().addActionListener(e -> viewDetails(dashboardPanel.getSelectedCurrentRow(), currentDeliveries));
         dashboardPanel.getMarkDeliveredButton().addActionListener(e -> markSelectedDelivered());
     }
 
     private void acceptSelectedDelivery() {
         if (!dashboardPanel.isAvailable()) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Please go Online before accepting a delivery.",
-                    "Rider Offline",
-                    JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Rider Offline", "Please go Online before accepting a delivery.");
             return;
         }
         int row = dashboardPanel.getSelectedAvailableRow();
         if (row < 0 || row >= availableDeliveries.size()) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Please select an available delivery to accept.",
-                "Deliveries",
-                JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Deliveries", "Please select an available delivery to accept.");
             return;
         }
         OrderEntry entry = availableDeliveries.get(row);
-        long riderId = client.getContext().actor.getUuid();
         try {
-            boolean accepted = client.server.acceptDelivery(riderId, entry.orderId);
-            if (accepted) {
+            if (client.server.acceptDelivery(client.getContext().actor.getUuid(), entry.orderId)) {
                 refreshDeliveries(false);
-                JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Accepted delivery for Order #" + entry.orderId + ".",
-                    "Delivery Accepted",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
+                UiComponents.showInfo(dashboardPanel, "Delivery Accepted", "Accepted delivery for Order #" + entry.orderId + ".");
             }
         } catch (OrderAlreadyCancelledException ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Order was already cancelled.",
-                "Deliveries",
-                JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Deliveries", "Order was already cancelled.");
             refreshDeliveries(false);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to accept delivery: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to accept delivery: " + ex.getMessage());
         }
     }
 
     private void rejectSelectedDelivery() {
         int row = dashboardPanel.getSelectedAvailableRow();
         if (row < 0 || row >= availableDeliveries.size()) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Please select an available delivery to reject.",
-                "Deliveries",
-                JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Deliveries", "Please select an available delivery to reject.");
             return;
         }
-        OrderEntry entry = availableDeliveries.get(row);
-        long riderId = client.getContext().actor.getUuid();
         try {
-            client.server.rejectDelivery(riderId, entry.orderId);
+            client.server.rejectDelivery(client.getContext().actor.getUuid(), availableDeliveries.get(row).orderId);
             refreshDeliveries(false);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to reject delivery: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to reject delivery: " + ex.getMessage());
         }
     }
 
     private void markSelectedDelivered() {
         int row = dashboardPanel.getSelectedCurrentRow();
         if (row < 0 || row >= currentDeliveries.size()) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Please select a current delivery to mark as delivered.",
-                "Deliveries",
-                JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Deliveries", "Please select a current delivery to mark as delivered.");
             return;
         }
         OrderEntry entry = currentDeliveries.get(row);
-        long riderId = client.getContext().actor.getUuid();
         try {
-            client.server.updateOrderStatus(riderId, entry.orderId, Order.Status.DELIVERED);
+            client.server.updateOrderStatus(client.getContext().actor.getUuid(), entry.orderId, Order.Status.DELIVERED);
             refreshDeliveries(false);
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Order #" + entry.orderId + " marked as delivered!",
-                "Delivered",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            UiComponents.showInfo(dashboardPanel, "Delivered", "Order #" + entry.orderId + " marked as delivered!");
         } catch (IOException | OrderAlreadyCancelledException | IllegalStateException ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to update delivery: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to update delivery: " + ex.getMessage());
         }
     }
 
@@ -164,66 +101,31 @@ public class ClientRiderDashboardState extends ClientState {
         try {
             long riderId = client.getContext().actor.getUuid();
             availableDeliveries = new ArrayList<>(client.server.getAvailableDeliveriesForRider(riderId));
-
             List<OrderEntry> managed = client.server.getManagedOrders(riderId);
-            currentDeliveries = managed.stream()
-                .filter(o -> o.status == Order.Status.DELIVERY)
-                .toList();
-            deliveryHistory = managed.stream()
-                .filter(o -> o.status == Order.Status.DELIVERED
-                    || o.status == Order.Status.RECEIVED
-                    || o.status == Order.Status.CANCELLED)
-                .toList();
+            currentDeliveries = managed.stream().filter(o -> o.status == Order.Status.DELIVERY).toList();
+            List<OrderEntry> history = managed.stream()
+                    .filter(o -> o.status == Order.Status.DELIVERED || o.status == Order.Status.RECEIVED || o.status == Order.Status.CANCELLED)
+                    .toList();
 
             Map<Long, String> userNames = loadUserDisplayMap();
             dashboardPanel.setAvailableDeliveries(availableDeliveries, userNames);
             dashboardPanel.setCurrentDeliveries(currentDeliveries, userNames);
-            dashboardPanel.setDeliveryHistory(deliveryHistory);
+            dashboardPanel.setDeliveryHistory(history);
 
             if (showFeedback) {
-                JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Deliveries refreshed successfully.",
-                    "Success",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
+                UiComponents.showInfo(dashboardPanel, "Success", "Deliveries refreshed successfully.");
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(
-                dashboardPanel,
-                "Failed to refresh deliveries: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to refresh deliveries: " + ex.getMessage());
         }
     }
 
-    private void viewAvailableDeliveryDetails() {
-        int row = dashboardPanel.getSelectedAvailableRow();
-        if (row < 0 || row >= availableDeliveries.size()) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Please select an available delivery to view.",
-                    "Deliveries",
-                    JOptionPane.WARNING_MESSAGE
-            );
+    private void viewDetails(int row, List<OrderEntry> source) {
+        if (row < 0 || row >= source.size()) {
+            UiComponents.showWarning(dashboardPanel, "Deliveries", "Please select a delivery to view.");
             return;
         }
-        UiComponents.showOrderDetailsDialog(dashboardPanel, availableDeliveries.get(row), loadUserDisplayMap());
-    }
-
-    private void viewCurrentDeliveryDetails() {
-        int row = dashboardPanel.getSelectedCurrentRow();
-        if (row < 0 || row >= currentDeliveries.size()) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Please select a current delivery to view.",
-                    "Deliveries",
-                    JOptionPane.WARNING_MESSAGE
-            );
-            return;
-        }
-        UiComponents.showOrderDetailsDialog(dashboardPanel, currentDeliveries.get(row), loadUserDisplayMap());
+        UiComponents.showOrderDetailsDialog(dashboardPanel, source.get(row), loadUserDisplayMap());
     }
 
     private Map<Long, String> loadUserDisplayMap() {

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Merchant dashboard panel for managing restaurant operations.
+ * Merchant dashboard panel built with UiBuilder for orders, menu CRUD, and sales KPIs.
  */
 public class MerchantDashboardPanel extends BaseDashboardPanel {
 
@@ -50,103 +50,51 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
     @Override
     protected JPanel createMainContent() {
         JPanel mainPanel = new JPanel(new BorderLayout());
-
-        // Header with refresh button
-        JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 15, 0));
-
         refreshButton = new JButton("Refresh");
-        headerPanel.add(refreshButton, BorderLayout.EAST);
+        mainPanel.add(UiBuilder.actionBar(FlowLayout.RIGHT, refreshButton), BorderLayout.NORTH);
 
-        mainPanel.add(headerPanel, BorderLayout.NORTH);
-
-        // Content tabs
         JTabbedPane tabbedPane = new JTabbedPane();
 
-        // Orders tab
-        JPanel ordersPanel = new JPanel(new BorderLayout(0, 10));
-        ordersPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        // Orders Tab
+        UiBuilder.TableBundle ordersBundle = UiBuilder.table("Order ID", "Customer", "Status", "Items", "Total")
+                .statusColumn(2)
+                .build();
+        ordersTable = ordersBundle.table();
+        ordersTableModel = ordersBundle.model();
 
-        JLabel ordersLabel = new JLabel("Incoming & Active Orders");
-        ordersLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        ordersPanel.add(ordersLabel, BorderLayout.NORTH);
-
-        String[] orderColumns = {"Order ID", "Customer", "Status", "Items", "Total"};
-        ordersTableModel = new DefaultTableModel(orderColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        ordersTable = new JTable(ordersTableModel);
-        ordersTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        ordersTable.setRowHeight(32);
-        ordersTable.getColumnModel().getColumn(2).setCellRenderer(UiComponents.createStatusBadgeRenderer());
-        ordersPanel.add(new JScrollPane(ordersTable), BorderLayout.CENTER);
-
-        JPanel orderActionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         viewOrderDetailsButton = new JButton("View Order Items");
         markPreparingButton = new JButton("Mark Preparing");
         readyForPickupButton = new JButton("Ready (Assign Rider)");
         cancelOrderButton = new JButton("Cancel Order");
-        orderActionPanel.add(viewOrderDetailsButton);
-        orderActionPanel.add(markPreparingButton);
-        orderActionPanel.add(readyForPickupButton);
-        orderActionPanel.add(cancelOrderButton);
-        ordersPanel.add(orderActionPanel, BorderLayout.SOUTH);
+        tabbedPane.addTab("Orders", UiBuilder.tabSection(
+                "Incoming & Active Orders",
+                null,
+                ordersBundle.scrollPane(),
+                UiBuilder.actionBar(FlowLayout.LEFT, viewOrderDetailsButton, markPreparingButton, readyForPickupButton, cancelOrderButton)
+        ));
 
-        tabbedPane.addTab("Orders", ordersPanel);
+        // Menu Tab
+        UiBuilder.TableBundle menuBundle = UiBuilder.table("Image", "Name", "Description", "Price", "Category")
+                .columnClass(0, ImageIcon.class)
+                .columnWidth(0, 70, 84)
+                .rowHeight(60)
+                .build();
+        menuTable = menuBundle.table();
+        menuTableModel = menuBundle.model();
 
-        // Menu tab
-        JPanel menuPanel = new JPanel(new BorderLayout(0, 10));
-        menuPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-
-        JLabel menuLabel = new JLabel("Your Menu Items");
-        menuLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        menuPanel.add(menuLabel, BorderLayout.NORTH);
-
-        String[] columnNames = {"Image", "Name", "Description", "Price", "Category"};
-        menuTableModel = new DefaultTableModel(columnNames, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-
-            @Override
-            public Class<?> getColumnClass(int column) {
-                return column == 0 ? ImageIcon.class : Object.class;
-            }
-        };
-        menuTable = new JTable(menuTableModel);
-        menuTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        menuTable.setRowHeight(60);
-        menuTable.getColumnModel().getColumn(0).setPreferredWidth(70);
-        menuTable.getColumnModel().getColumn(0).setMaxWidth(84);
-        menuPanel.add(new JScrollPane(menuTable), BorderLayout.CENTER);
-
-        JPanel menuButtonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         addItemButton = new JButton("Add Menu Item");
         editItemButton = new JButton("Edit Menu Item");
         removeItemButton = new JButton("Remove Menu Item");
+        tabbedPane.addTab("Menu Management", UiBuilder.tabSection(
+                "Your Menu Items",
+                null,
+                menuBundle.scrollPane(),
+                UiBuilder.actionBar(FlowLayout.LEFT, addItemButton, editItemButton, removeItemButton)
+        ));
 
-        menuButtonPanel.add(addItemButton);
-        menuButtonPanel.add(editItemButton);
-        menuButtonPanel.add(removeItemButton);
-        menuPanel.add(menuButtonPanel, BorderLayout.SOUTH);
-
-        tabbedPane.addTab("Menu Management", menuPanel);
-
-        // Analytics tab (KPI summary cards)
-        JPanel analyticsPanel = new JPanel(new BorderLayout(0, 14));
-        analyticsPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-
-        JLabel analyticsLabel = new JLabel("Sales Analytics");
-        analyticsLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        analyticsPanel.add(analyticsLabel, BorderLayout.NORTH);
-
+        // Analytics Tab
         JPanel kpiGrid = new JPanel(new GridLayout(2, 3, 16, 16));
         kpiGrid.setOpaque(false);
-
         totalOrdersKpiLabel = new JLabel("0");
         activeOrdersKpiLabel = new JLabel("0");
         completedOrdersKpiLabel = new JLabel("0");
@@ -162,23 +110,14 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
         JPanel kpiWrapper = new JPanel(new BorderLayout());
         kpiWrapper.setOpaque(false);
         kpiWrapper.add(kpiGrid, BorderLayout.NORTH);
-        analyticsPanel.add(kpiWrapper, BorderLayout.CENTER);
-
-        tabbedPane.addTab("Analytics", analyticsPanel);
+        tabbedPane.addTab("Analytics", UiBuilder.tabSection("Sales Analytics", null, kpiWrapper, null));
 
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
-
         return mainPanel;
     }
 
     @Override
-    protected void onDashboard() {
-        // Handled by controller refresh
-    }
-
-    public void setOrders(List<OrderEntry> orders) {
-        setOrders(orders, Collections.emptyMap());
-    }
+    protected void onDashboard() {}
 
     public void setOrders(List<OrderEntry> orders, Map<Long, String> userNames) {
         ordersTableModel.setRowCount(0);
@@ -197,13 +136,11 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
         }
     }
 
-    public void setAnalyticsMetrics(
-            int totalOrders,
-            long activeOrders,
-            long completedOrders,
-            long cancelledOrders,
-            double totalRevenue
-    ) {
+    public void setOrders(List<OrderEntry> orders) {
+        setOrders(orders, Collections.emptyMap());
+    }
+
+    public void setAnalyticsMetrics(int totalOrders, long activeOrders, long completedOrders, long cancelledOrders, double totalRevenue) {
         totalOrdersKpiLabel.setText(String.valueOf(totalOrders));
         activeOrdersKpiLabel.setText(String.valueOf(activeOrders));
         completedOrdersKpiLabel.setText(String.valueOf(completedOrders));
@@ -214,85 +151,25 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
     public void setMenuItems(List<MenuItem> items) {
         menuTableModel.setRowCount(0);
         for (MenuItem item : items) {
-            Object[] rowData = {
+            menuTableModel.addRow(new Object[]{
                     ImageUtils.loadThumbnail(item.getImagePath(), 48, 48),
                     item.getName(),
                     item.getDescription(),
                     String.format("$%.2f", item.getPrice()),
                     item.getCategory()
-            };
-            menuTableModel.addRow(rowData);
+            });
         }
     }
 
-    public void addMenuItem(MenuItem item) {
-        Object[] rowData = {
-                ImageUtils.loadThumbnail(item.getImagePath(), 48, 48),
-                item.getName(),
-                item.getDescription(),
-                String.format("$%.2f", item.getPrice()),
-                item.getCategory()
-        };
-        menuTableModel.addRow(rowData);
-    }
-
-    public void removeMenuItem(int row) {
-        if (row >= 0 && row < menuTableModel.getRowCount()) {
-            menuTableModel.removeRow(row);
-        }
-    }
-
-    public void updateMenuItem(int row, MenuItem item) {
-        if (row >= 0 && row < menuTableModel.getRowCount()) {
-            menuTableModel.setValueAt(ImageUtils.loadThumbnail(item.getImagePath(), 48, 48), row, 0);
-            menuTableModel.setValueAt(item.getName(), row, 1);
-            menuTableModel.setValueAt(item.getDescription(), row, 2);
-            menuTableModel.setValueAt(String.format("$%.2f", item.getPrice()), row, 3);
-            menuTableModel.setValueAt(item.getCategory(), row, 4);
-        }
-    }
-
-    public int getSelectedOrderRow() {
-        return ordersTable.getSelectedRow();
-    }
-
-    public int getSelectedMenuItemRow() {
-        return menuTable.getSelectedRow();
-    }
-
-    public Merchant getMerchant() {
-        return merchant;
-    }
-
-    public JButton getRefreshButton() {
-        return refreshButton;
-    }
-
-    public JButton getViewOrderDetailsButton() {
-        return viewOrderDetailsButton;
-    }
-
-    public JButton getAddItemButton() {
-        return addItemButton;
-    }
-
-    public JButton getEditItemButton() {
-        return editItemButton;
-    }
-
-    public JButton getRemoveItemButton() {
-        return removeItemButton;
-    }
-
-    public JButton getMarkPreparingButton() {
-        return markPreparingButton;
-    }
-
-    public JButton getReadyForPickupButton() {
-        return readyForPickupButton;
-    }
-
-    public JButton getCancelOrderButton() {
-        return cancelOrderButton;
-    }
+    public int getSelectedOrderRow() { return ordersTable.getSelectedRow(); }
+    public int getSelectedMenuItemRow() { return menuTable.getSelectedRow(); }
+    public Merchant getMerchant() { return merchant; }
+    public JButton getRefreshButton() { return refreshButton; }
+    public JButton getViewOrderDetailsButton() { return viewOrderDetailsButton; }
+    public JButton getAddItemButton() { return addItemButton; }
+    public JButton getEditItemButton() { return editItemButton; }
+    public JButton getRemoveItemButton() { return removeItemButton; }
+    public JButton getMarkPreparingButton() { return markPreparingButton; }
+    public JButton getReadyForPickupButton() { return readyForPickupButton; }
+    public JButton getCancelOrderButton() { return cancelOrderButton; }
 }

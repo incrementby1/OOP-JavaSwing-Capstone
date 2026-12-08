@@ -9,9 +9,10 @@ import morsel.model.exceptions.NoSuchUserException;
 import morsel.model.exceptions.UnlikeValidationPasswordException;
 import morsel.model.exceptions.UserAlreadyExistsException;
 import morsel.view.ProfilePanel;
+import morsel.view.UiBuilder;
+import morsel.view.UiComponents;
 
 import javax.swing.*;
-import java.awt.*;
 import java.io.IOException;
 import java.util.List;
 
@@ -27,16 +28,7 @@ public class ClientProfileState extends ClientState {
         super(client, Client.State.PROFILE);
         this.client = client;
 
-        this.profilePanel = new ProfilePanel(
-            client.getContext().actor,
-            this::goBack,
-            this::logout
-        );
-
-        setupEventListeners();
-    }
-
-    private void setupEventListeners() {
+        this.profilePanel = new ProfilePanel(client.getContext().actor, () -> client.backtrack(1), () -> client.backtrack(-1));
         profilePanel.getEditProfileButton().addActionListener(e -> showEditProfileDialog());
         profilePanel.getChangePasswordButton().addActionListener(e -> showChangePasswordDialog());
     }
@@ -44,75 +36,40 @@ public class ClientProfileState extends ClientState {
     private void showEditProfileDialog() {
         Actor actor = client.getContext().actor;
         String currentUsername = actor.getUsername();
-
-        String newUsername = JOptionPane.showInputDialog(
-            profilePanel,
-            "Enter new username:",
-            currentUsername
-        );
-
+        String newUsername = JOptionPane.showInputDialog(profilePanel, "Enter new username:", currentUsername);
         if (newUsername == null) {
             return;
         }
         newUsername = newUsername.trim();
         if (newUsername.isEmpty()) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Username cannot be empty.",
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Username cannot be empty.");
             return;
         }
-
         try {
             client.server.updateUsername(currentUsername, newUsername);
             actor.setUsername(newUsername);
             profilePanel.setUsername(newUsername);
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Profile updated successfully!",
-                "Success",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            UiComponents.showInfo(profilePanel, "Success", "Profile updated successfully!");
         } catch (UserAlreadyExistsException ex) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Username already exists. Please choose another.",
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Username already exists. Please choose another.");
         } catch (NoSuchUserException | IOException ex) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Failed to update profile: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Failed to update profile: " + ex.getMessage());
         }
     }
 
     private void showChangePasswordDialog() {
-        JPanel panel = new JPanel(new GridLayout(3, 2, 10, 10));
         JPasswordField currentField = new JPasswordField(20);
         JPasswordField newField = new JPasswordField(20);
         JPasswordField confirmField = new JPasswordField(20);
 
-        panel.add(new JLabel("Current Password:"));
-        panel.add(currentField);
-        panel.add(new JLabel("New Password:"));
-        panel.add(newField);
-        panel.add(new JLabel("Confirm New Password:"));
-        panel.add(confirmField);
+        JPanel panel = UiBuilder.form()
+                .row("Current Password:", currentField)
+                .row("New Password:", newField)
+                .row("Confirm New Password:", confirmField)
+                .build();
 
-        int result = JOptionPane.showConfirmDialog(
-            profilePanel,
-            panel,
-            "Change Password",
-            JOptionPane.OK_CANCEL_OPTION,
-            JOptionPane.PLAIN_MESSAGE
-        );
-
+        int result = JOptionPane.showConfirmDialog(profilePanel, panel, "Change Password",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result != JOptionPane.OK_OPTION) {
             return;
         }
@@ -120,47 +77,19 @@ public class ClientProfileState extends ClientState {
         String currentPass = new String(currentField.getPassword());
         String newPass = new String(newField.getPassword());
         String confirmPass = new String(confirmField.getPassword());
-
         if (currentPass.isEmpty() || newPass.isEmpty()) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Password fields cannot be empty.",
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Password fields cannot be empty.");
             return;
         }
-
         try {
-            Actor actor = client.getContext().actor;
-            client.server.updatePassword(actor.getUsername(), currentPass, newPass, confirmPass);
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Password changed successfully!",
-                "Success",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            client.server.updatePassword(client.getContext().actor.getUsername(), currentPass, newPass, confirmPass);
+            UiComponents.showInfo(profilePanel, "Success", "Password changed successfully!");
         } catch (InvalidCredentialsException ex) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Current password is incorrect.",
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Current password is incorrect.");
         } catch (UnlikeValidationPasswordException ex) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "New passwords do not match.",
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "New passwords do not match.");
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(
-                profilePanel,
-                "Failed to change password: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(profilePanel, "Failed to change password: " + ex.getMessage());
         }
     }
 
@@ -171,34 +100,18 @@ public class ClientProfileState extends ClientState {
         }
         try {
             switch (actor.getRole()) {
-                case CUSTOMER -> {
-                    List<OrderEntry> orders = client.server.getManagedOrders(actor.getUuid());
-                    profilePanel.setTotalOrders(orders.size());
-                }
-                case MERCHANT -> {
-                    int menuCount = client.server.getMerchantMenu(actor.getUuid()).size();
-                    profilePanel.setMenuItemsCount(menuCount);
-                }
+                case CUSTOMER -> profilePanel.setTotalOrders(client.server.getManagedOrders(actor.getUuid()).size());
+                case MERCHANT -> profilePanel.setMenuItemsCount(client.server.getMerchantMenu(actor.getUuid()).size());
                 case RIDER -> {
                     List<OrderEntry> deliveries = client.server.getManagedOrders(actor.getUuid());
                     long completed = deliveries.stream()
-                        .filter(o -> o.status == Order.Status.DELIVERED || o.status == Order.Status.RECEIVED)
-                        .count();
+                            .filter(o -> o.status == Order.Status.DELIVERED || o.status == Order.Status.RECEIVED)
+                            .count();
                     profilePanel.setDeliveriesCompleted((int) completed);
                 }
-                case ADMIN -> {
-                    // Admin has no role-specific stat fields on ProfilePanel
-                }
+                case ADMIN -> {}
             }
         } catch (IOException ignored) {}
-    }
-
-    private void goBack() {
-        client.backtrack(1);
-    }
-
-    private void logout() {
-        client.backtrack(-1);
     }
 
     @Override

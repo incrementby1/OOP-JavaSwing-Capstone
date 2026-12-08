@@ -22,13 +22,12 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Admin dashboard panel for system management with sortable/filterable tables and KPI cards.
+ * Admin dashboard panel built with UiBuilder featuring sortable/filterable tables and KPI cards.
  */
 public class AdminDashboardPanel extends BaseDashboardPanel {
 
     private final Server server;
 
-    private JTable usersTable;
     private DefaultTableModel usersTableModel;
     private TableRowSorter<DefaultTableModel> usersSorter;
     private JTextField userSearchField;
@@ -50,15 +49,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     private JLabel activeRidersLabel;
     private JLabel activeMerchantsLabel;
     private JLabel platformRevenueLabel;
-
     private Timer riderRefreshTimer;
 
-    public AdminDashboardPanel(
-            Actor admin,
-            Runnable onLogout,
-            Runnable onProfile,
-            Server server) {
-
+    public AdminDashboardPanel(Actor admin, Runnable onLogout, Runnable onProfile, Server server) {
         super(admin, onLogout, onProfile);
         this.server = server;
     }
@@ -70,132 +63,61 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        JPanel mainPanel = new JPanel(new BorderLayout());
         JTabbedPane tabbedPane = new JTabbedPane();
 
-        // ==============================
-        // USERS TAB
-        // ==============================
-        JPanel usersPanel = new JPanel(new BorderLayout(0, 10));
-        usersPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-
-        JPanel usersHeaderPanel = new JPanel(new BorderLayout(10, 8));
-        JLabel usersLabel = new JLabel("System Users");
-        usersLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        usersHeaderPanel.add(usersLabel, BorderLayout.NORTH);
-
-        JPanel usersFilterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        // Users Tab
         userSearchField = new JTextField(18);
         userSearchField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search username or ID...");
         userSearchField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                applyUsersFilter();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                applyUsersFilter();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                applyUsersFilter();
-            }
+            @Override public void insertUpdate(DocumentEvent e) { applyUsersFilter(); }
+            @Override public void removeUpdate(DocumentEvent e) { applyUsersFilter(); }
+            @Override public void changedUpdate(DocumentEvent e) { applyUsersFilter(); }
         });
-
         userRoleFilter = new JComboBox<>(new String[]{"All Roles", "ADMIN", "CUSTOMER", "MERCHANT", "RIDER"});
         userRoleFilter.addActionListener(e -> applyUsersFilter());
-
         refreshUsersButton = new JButton("Refresh Users");
 
-        usersFilterBar.add(new JLabel("Search:"));
-        usersFilterBar.add(userSearchField);
-        usersFilterBar.add(new JLabel("Role:"));
-        usersFilterBar.add(userRoleFilter);
-        usersFilterBar.add(refreshUsersButton);
-        usersHeaderPanel.add(usersFilterBar, BorderLayout.CENTER);
-        usersPanel.add(usersHeaderPanel, BorderLayout.NORTH);
-
-        String[] userCols = {"User ID", "Username", "Role"};
-        usersTableModel = new DefaultTableModel(userCols, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-
-            @Override
-            public Class<?> getColumnClass(int column) {
-                return column == 0 ? Long.class : String.class;
-            }
-        };
-        usersTable = new JTable(usersTableModel);
-        usersTable.setRowHeight(30);
-        usersTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        usersSorter = new TableRowSorter<>(usersTableModel);
+        UiBuilder.TableBundle usersBundle = UiBuilder.table("User ID", "Username", "Role")
+                .columnClass(0, Long.class)
+                .sortable()
+                .build();
+        usersTableModel = usersBundle.model();
+        usersSorter = usersBundle.sorter();
         usersSorter.setComparator(0, Comparator.comparingLong(a -> ((Number) a).longValue()));
-        usersTable.setRowSorter(usersSorter);
 
-        usersPanel.add(new JScrollPane(usersTable), BorderLayout.CENTER);
-        tabbedPane.addTab("Users", usersPanel);
+        tabbedPane.addTab("Users", UiBuilder.tabSection(
+                "System Users",
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Search:"), userSearchField, new JLabel("Role:"), userRoleFilter, refreshUsersButton),
+                usersBundle.scrollPane(),
+                null
+        ));
 
-        // ==============================
-        // ORDERS TAB
-        // ==============================
-        JPanel ordersPanel = new JPanel(new BorderLayout(0, 10));
-        ordersPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-
-        JPanel ordersHeaderPanel = new JPanel(new BorderLayout(10, 8));
-        JLabel ordersLabel = new JLabel("All Platform Orders");
-        ordersLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        ordersHeaderPanel.add(ordersLabel, BorderLayout.NORTH);
-
-        JPanel ordersFilterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        // Orders Tab
         orderStatusFilter = new JComboBox<>(new String[]{
                 "All Statuses", "SENT", "PREPARING", "DRIVER_ASSIGNMENT", "DELIVERY", "DELIVERED", "RECEIVED", "CANCELLED"
         });
         orderStatusFilter.addActionListener(e -> applyOrdersFilter());
-
         refreshOrdersButton = new JButton("Refresh Orders");
         viewOrderDetailsButton = new JButton("View Order Details");
 
-        ordersFilterBar.add(new JLabel("Status:"));
-        ordersFilterBar.add(orderStatusFilter);
-        ordersFilterBar.add(refreshOrdersButton);
-        ordersFilterBar.add(viewOrderDetailsButton);
-        ordersHeaderPanel.add(ordersFilterBar, BorderLayout.CENTER);
-        ordersPanel.add(ordersHeaderPanel, BorderLayout.NORTH);
+        UiBuilder.TableBundle ordersBundle = UiBuilder.table("Order ID", "Customer", "Merchant", "Rider", "Status", "Total")
+                .statusColumn(4)
+                .sortable()
+                .build();
+        ordersTable = ordersBundle.table();
+        ordersTableModel = ordersBundle.model();
+        ordersSorter = ordersBundle.sorter();
 
-        String[] orderCols = {"Order ID", "Customer", "Merchant", "Rider", "Status", "Total"};
-        ordersTableModel = new DefaultTableModel(orderCols, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        ordersTable = new JTable(ordersTableModel);
-        ordersTable.setRowHeight(32);
-        ordersTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        ordersTable.getColumnModel().getColumn(4).setCellRenderer(UiComponents.createStatusBadgeRenderer());
-        ordersSorter = new TableRowSorter<>(ordersTableModel);
-        ordersTable.setRowSorter(ordersSorter);
+        tabbedPane.addTab("Orders", UiBuilder.tabSection(
+                "All Platform Orders",
+                UiBuilder.actionBar(FlowLayout.LEFT, new JLabel("Status:"), orderStatusFilter, refreshOrdersButton, viewOrderDetailsButton),
+                ordersBundle.scrollPane(),
+                null
+        ));
 
-        ordersPanel.add(new JScrollPane(ordersTable), BorderLayout.CENTER);
-        tabbedPane.addTab("Orders", ordersPanel);
-
-        // ==============================
-        // SYSTEM TAB (KPI CARDS)
-        // ==============================
-        JPanel systemPanel = new JPanel(new BorderLayout(0, 14));
-        systemPanel.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-
-        JLabel systemLabel = new JLabel("System Overview");
-        systemLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        systemPanel.add(systemLabel, BorderLayout.NORTH);
-
+        // System Tab
         JPanel kpiGrid = new JPanel(new GridLayout(2, 3, 16, 16));
         kpiGrid.setOpaque(false);
-
         totalUsersLabel = new JLabel("0");
         totalOrdersLabel = new JLabel("0");
         activeRidersLabel = new JLabel("0");
@@ -211,23 +133,17 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         JPanel kpiWrapper = new JPanel(new BorderLayout());
         kpiWrapper.setOpaque(false);
         kpiWrapper.add(kpiGrid, BorderLayout.NORTH);
-        systemPanel.add(kpiWrapper, BorderLayout.CENTER);
+        tabbedPane.addTab("System", UiBuilder.tabSection("System Overview", null, kpiWrapper, null));
 
-        tabbedPane.addTab("System", systemPanel);
-
+        JPanel mainPanel = new JPanel(new BorderLayout());
         mainPanel.add(tabbedPane, BorderLayout.CENTER);
         return mainPanel;
     }
 
     private void applyUsersFilter() {
-        if (usersSorter == null) {
-            return;
-        }
-        String query = userSearchField != null ? userSearchField.getText().trim() : "";
-        String role = userRoleFilter != null && userRoleFilter.getSelectedItem() != null
-                ? userRoleFilter.getSelectedItem().toString()
-                : "All Roles";
-
+        if (usersSorter == null) return;
+        String query = userSearchField.getText().trim();
+        String role = userRoleFilter.getSelectedItem() != null ? userRoleFilter.getSelectedItem().toString() : "All Roles";
         List<RowFilter<DefaultTableModel, Object>> filters = new ArrayList<>();
         if (!query.isEmpty()) {
             filters.add(RowFilter.regexFilter("(?i)" + Pattern.quote(query), 0, 1));
@@ -239,17 +155,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     }
 
     private void applyOrdersFilter() {
-        if (ordersSorter == null) {
-            return;
-        }
-        String status = orderStatusFilter != null && orderStatusFilter.getSelectedItem() != null
-                ? orderStatusFilter.getSelectedItem().toString()
-                : "All Statuses";
-        if ("All Statuses".equals(status)) {
-            ordersSorter.setRowFilter(null);
-        } else {
-            ordersSorter.setRowFilter(RowFilter.regexFilter("^" + Pattern.quote(status) + "$", 4));
-        }
+        if (ordersSorter == null) return;
+        String status = orderStatusFilter.getSelectedItem() != null ? orderStatusFilter.getSelectedItem().toString() : "All Statuses";
+        ordersSorter.setRowFilter("All Statuses".equals(status) ? null : RowFilter.regexFilter("^" + Pattern.quote(status) + "$", 4));
     }
 
     @Override
@@ -261,30 +169,17 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     public void refreshUsers() {
         try {
-            Map<String, UserEntry> users = server.getAllUsers();
-            setUsers(new ArrayList<>(users.values()));
+            setUsers(new ArrayList<>(server.getAllUsers().values()));
         } catch (IOException e) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Failed to load users: " + e.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(this, "Failed to load users: " + e.getMessage());
         }
     }
 
     public void refreshOrders() {
         try {
-            Map<String, UserEntry> users = server.getAllUsers();
-            List<OrderEntry> orders = server.getAllOrders();
-            setOrders(orders, UiComponents.buildUserDisplayMap(users));
+            setOrders(server.getAllOrders(), UiComponents.buildUserDisplayMap(server.getAllUsers()));
         } catch (IOException e) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Failed to load orders: " + e.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(this, "Failed to load orders: " + e.getMessage());
         }
     }
 
@@ -292,17 +187,9 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         usersTableModel.setRowCount(0);
         int merchants = 0;
         for (UserEntry entry : users) {
-            if (entry == null) {
-                continue;
-            }
-            if (entry.role == Actor.Role.MERCHANT) {
-                merchants++;
-            }
-            usersTableModel.addRow(new Object[]{
-                    entry.uuid,
-                    entry.username,
-                    entry.role != null ? entry.role.name() : "UNKNOWN"
-            });
+            if (entry == null) continue;
+            if (entry.role == Actor.Role.MERCHANT) merchants++;
+            usersTableModel.addRow(new Object[]{entry.uuid, entry.username, entry.role != null ? entry.role.name() : "UNKNOWN"});
         }
         totalUsersLabel.setText(String.valueOf(users.size()));
         activeMerchantsLabel.setText(String.valueOf(merchants));
@@ -312,13 +199,10 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         this.loadedOrders = new ArrayList<>(orders);
         this.loadedUserNames = userNames != null ? userNames : Collections.emptyMap();
         ordersTableModel.setRowCount(0);
-
         double revenue = 0.0;
         for (OrderEntry entry : loadedOrders) {
             double total = entry.order != null ? entry.order.totalPrice : 0.0;
-            if (entry.status != Order.Status.CANCELLED) {
-                revenue += total;
-            }
+            if (entry.status != Order.Status.CANCELLED) revenue += total;
             ordersTableModel.addRow(new Object[]{
                     "#" + entry.orderId,
                     UiComponents.formatUserReference(entry.customerId, loadedUserNames),
@@ -334,24 +218,16 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     public OrderEntry getSelectedOrder() {
         int viewRow = ordersTable.getSelectedRow();
-        if (viewRow < 0) {
-            return null;
-        }
+        if (viewRow < 0) return null;
         int modelRow = ordersTable.convertRowIndexToModel(viewRow);
-        if (modelRow < 0 || modelRow >= loadedOrders.size()) {
-            return null;
-        }
-        return loadedOrders.get(modelRow);
+        return (modelRow >= 0 && modelRow < loadedOrders.size()) ? loadedOrders.get(modelRow) : null;
     }
 
-    public Map<Long, String> getLoadedUserNames() {
-        return loadedUserNames;
-    }
+    public Map<Long, String> getLoadedUserNames() { return loadedUserNames; }
 
     public void refreshActiveRiders() {
         try {
-            int count = server.getActiveRiders().size();
-            activeRidersLabel.setText(String.valueOf(count));
+            activeRidersLabel.setText(String.valueOf(server.getActiveRiders().size()));
         } catch (IOException e) {
             System.err.println("Failed to retrieve active riders: " + e.getMessage());
         }
@@ -362,32 +238,14 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             riderRefreshTimer = new Timer(3000, e -> refreshActiveRiders());
             riderRefreshTimer.setInitialDelay(3000);
         }
-        if (!riderRefreshTimer.isRunning()) {
-            riderRefreshTimer.start();
-        }
+        if (!riderRefreshTimer.isRunning()) riderRefreshTimer.start();
     }
 
     public void stopRiderRefreshTimer() {
-        if (riderRefreshTimer != null) {
-            riderRefreshTimer.stop();
-        }
+        if (riderRefreshTimer != null) riderRefreshTimer.stop();
     }
 
-    public void setSystemStats(int totalUsers, int totalOrders, int activeMerchants) {
-        totalUsersLabel.setText(String.valueOf(totalUsers));
-        totalOrdersLabel.setText(String.valueOf(totalOrders));
-        activeMerchantsLabel.setText(String.valueOf(activeMerchants));
-    }
-
-    public JButton getRefreshUsersButton() {
-        return refreshUsersButton;
-    }
-
-    public JButton getRefreshOrdersButton() {
-        return refreshOrdersButton;
-    }
-
-    public JButton getViewOrderDetailsButton() {
-        return viewOrderDetailsButton;
-    }
+    public JButton getRefreshUsersButton() { return refreshUsersButton; }
+    public JButton getRefreshOrdersButton() { return refreshOrdersButton; }
+    public JButton getViewOrderDetailsButton() { return viewOrderDetailsButton; }
 }

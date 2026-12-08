@@ -9,8 +9,7 @@ import morsel.view.UiComponents;
 import javax.swing.*;
 
 /**
- * Admin dashboard state for the client application.
- * Provides system management capabilities.
+ * Admin dashboard state managing platform users, orders, and live system KPIs.
  */
 public class ClientAdminDashboardState extends ClientState {
 
@@ -22,37 +21,17 @@ public class ClientAdminDashboardState extends ClientState {
         this.client = client;
 
         Actor admin = client.getContext().actor;
+        this.dashboardPanel = new AdminDashboardPanel(admin, this::logout, this::navigateToProfile, client.server);
 
-        this.dashboardPanel = new AdminDashboardPanel(
-                admin,
-                this::logout,
-                this::navigateToProfile,
-                client.server
-        );
-
-        setupEventListeners();
-    }
-
-    private void setupEventListeners() {
-        dashboardPanel.getRefreshUsersButton()
-                .addActionListener(e -> refreshUsers(true));
-
-        dashboardPanel.getRefreshOrdersButton()
-                .addActionListener(e -> refreshOrders(true));
-
-        dashboardPanel.getViewOrderDetailsButton()
-                .addActionListener(e -> viewSelectedOrderDetails());
+        dashboardPanel.getRefreshUsersButton().addActionListener(e -> refreshUsers(true));
+        dashboardPanel.getRefreshOrdersButton().addActionListener(e -> refreshOrders(true));
+        dashboardPanel.getViewOrderDetailsButton().addActionListener(e -> viewSelectedOrderDetails());
     }
 
     private void viewSelectedOrderDetails() {
         OrderEntry selected = dashboardPanel.getSelectedOrder();
         if (selected == null) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Please select an order to view.",
-                    "Orders",
-                    JOptionPane.WARNING_MESSAGE
-            );
+            UiComponents.showWarning(dashboardPanel, "Orders", "Please select an order to view.");
             return;
         }
         UiComponents.showOrderDetailsDialog(dashboardPanel, selected, dashboardPanel.getLoadedUserNames());
@@ -61,44 +40,22 @@ public class ClientAdminDashboardState extends ClientState {
     private void refreshUsers(boolean showFeedback) {
         try {
             dashboardPanel.refreshUsers();
-
             if (showFeedback) {
-                JOptionPane.showMessageDialog(
-                        dashboardPanel,
-                        "Users refreshed successfully.",
-                        "Success",
-                        JOptionPane.INFORMATION_MESSAGE
-                );
+                UiComponents.showInfo(dashboardPanel, "Success", "Users refreshed successfully.");
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Failed to refresh users: " + ex.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to refresh users: " + ex.getMessage());
         }
     }
 
     private void refreshOrders(boolean showFeedback) {
         try {
             dashboardPanel.refreshOrders();
-
             if (showFeedback) {
-                JOptionPane.showMessageDialog(
-                        dashboardPanel,
-                        "Orders refreshed successfully.",
-                        "Success",
-                        JOptionPane.INFORMATION_MESSAGE
-                );
+                UiComponents.showInfo(dashboardPanel, "Success", "Orders refreshed successfully.");
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(
-                    dashboardPanel,
-                    "Failed to refresh orders: " + ex.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
+            UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
         }
     }
 
