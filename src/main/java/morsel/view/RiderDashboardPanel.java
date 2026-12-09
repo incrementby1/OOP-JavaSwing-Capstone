@@ -3,15 +3,20 @@ package morsel.view;
 import com.formdev.flatlaf.FlatClientProperties;
 import morsel.controller.Server;
 import morsel.model.actors.Rider;
+import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Rider dashboard panel aligned to Stitch wireframes for delivery management.
@@ -40,6 +45,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
     private UiBuilder.SegmentedTabs tabbedPane;
     private final Server server;
     private final Rider rider;
+    private Runnable onAvailabilityChanged;
 
     public RiderDashboardPanel(Rider rider, Runnable onLogout, Runnable onProfile, Server server) {
         super(rider, onLogout, onProfile);
@@ -145,21 +151,29 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
         } catch (IOException e) {
             UiComponents.showError(this, "Failed to load availability: " + e.getMessage());
         }
+        if (onAvailabilityChanged != null) {
+            onAvailabilityChanged.run();
+        }
+    }
+
+    public void setOnAvailabilityChanged(Runnable onAvailabilityChanged) {
+        this.onAvailabilityChanged = onAvailabilityChanged;
     }
 
     public void setAvailableDeliveries(List<OrderEntry> orders, Map<Long, String> userNames) {
-        availableTableModel.setRowCount(0);
+        List<Object[]> candidateRows = new ArrayList<>(orders.size());
         for (OrderEntry entry : orders) {
-            double total = entry.order != null ? entry.order.totalPrice : 0.0;
-            availableTableModel.addRow(new Object[]{
+            BigDecimal total = orderTotalDecimal(entry);
+            candidateRows.add(new Object[]{
                     "#" + entry.orderId,
                     UiComponents.formatUserReference(entry.merchantId, userNames),
                     UiComponents.formatUserReference(entry.customerId, userNames),
                     countItems(entry) + " item(s)",
-                    String.format("$%.2f", total),
+                    UiComponents.formatCurrency(total),
                     entry.status != null ? entry.status.name() : "UNKNOWN"
             });
         }
+        updateTablePreservingSelection(availableTable, availableTableModel, candidateRows);
         availableCountLabel.setText("Showing " + orders.size() + " available delivery(ies)");
     }
 
@@ -168,17 +182,18 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
     }
 
     public void setCurrentDeliveries(List<OrderEntry> orders, Map<Long, String> userNames) {
-        currentTableModel.setRowCount(0);
+        List<Object[]> candidateRows = new ArrayList<>(orders.size());
         for (OrderEntry entry : orders) {
-            double total = entry.order != null ? entry.order.totalPrice : 0.0;
-            currentTableModel.addRow(new Object[]{
+            BigDecimal total = orderTotalDecimal(entry);
+            candidateRows.add(new Object[]{
                     "#" + entry.orderId,
                     UiComponents.formatUserReference(entry.customerId, userNames),
                     countItems(entry) + " item(s)",
-                    String.format("$%.2f", total),
+                    UiComponents.formatCurrency(total),
                     entry.status != null ? entry.status.name() : "UNKNOWN"
             });
         }
+        updateTablePreservingSelection(currentTable, currentTableModel, candidateRows);
         currentCountLabel.setText("Showing " + orders.size() + " active delivery(ies)");
     }
 
@@ -187,16 +202,77 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
     }
 
     public void setDeliveryHistory(List<OrderEntry> orders) {
-        historyTableModel.setRowCount(0);
+        List<Object[]> candidateRows = new ArrayList<>(orders.size());
         for (OrderEntry entry : orders) {
-            double total = entry.order != null ? entry.order.totalPrice : 0.0;
-            historyTableModel.addRow(new Object[]{
+            BigDecimal total = orderTotalDecimal(entry);
+            candidateRows.add(new Object[]{
                     "#" + entry.orderId,
                     entry.status != null ? entry.status.name() : "UNKNOWN",
-                    String.format("$%.2f", total)
+                    UiComponents.formatCurrency(total)
             });
         }
+        updateTablePreservingSelection(historyTable, historyTableModel, candidateRows);
         historyCountLabel.setText("Showing " + orders.size() + " historical delivery(ies)");
+    }
+
+    private static void updateTablePreservingSelection(JTable table, DefaultTableModel model, List<Object[]> candidateRows) {
+        if (rowsEqual(model, candidateRows)) {
+            return;
+        }
+        int selectedRow = table.getSelectedRow();
+        Object selectedOrderId = (selectedRow >= 0 && selectedRow < model.getRowCount())
+                ? model.getValueAt(selectedRow, 0)
+                : null;
+
+        model.setRowCount(0);
+        for (Object[] row : candidateRows) {
+            model.addRow(row);
+        }
+
+        if (selectedOrderId != null) {
+            for (int r = 0; r < model.getRowCount(); r++) {
+                if (Objects.equals(model.getValueAt(r, 0), selectedOrderId)) {
+                    table.setRowSelectionInterval(r, r);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean rowsEqual(DefaultTableModel model, List<Object[]> candidateRows) {
+        if (model.getRowCount() != candidateRows.size()) {
+            return false;
+        }
+        for (int r = 0; r < candidateRows.size(); r++) {
+            Object[] row = candidateRows.get(r);
+            if (model.getColumnCount() != row.length) {
+                return false;
+            }
+            for (int c = 0; c < row.length; c++) {
+                if (!Objects.equals(model.getValueAt(r, c), row[c])) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static BigDecimal orderTotalDecimal(OrderEntry entry) {
+        if (entry == null || entry.order == null) {
+            return BigDecimal.ZERO;
+        }
+        if (entry.order.items != null && !entry.order.items.isEmpty()) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (Order.LineItem item : entry.order.items) {
+                if (item != null) {
+                    sum = sum.add(item.subtotalDecimal());
+                }
+            }
+            return sum.setScale(2, RoundingMode.HALF_UP);
+        }
+        return Double.isFinite(entry.order.totalPrice)
+                ? BigDecimal.valueOf(entry.order.totalPrice)
+                : BigDecimal.ZERO;
     }
 
     private int countItems(OrderEntry entry) {
@@ -210,6 +286,9 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
             server.updateRiderAvailability(rider, next);
             isAvailable = next;
             updateAvailabilityUI();
+            if (onAvailabilityChanged != null) {
+                onAvailabilityChanged.run();
+            }
             UiComponents.showInfo(this, "Status Changed",
                     isAvailable ? "You are now available for deliveries!" : "You are now offline.");
         } catch (IOException e) {

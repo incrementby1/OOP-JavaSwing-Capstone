@@ -20,10 +20,13 @@ import java.util.Map;
  */
 public class ClientRiderDashboardState extends ClientState {
 
+    private static final int DELIVERIES_POLL_INTERVAL_MS = 3000;
+
     private final RiderDashboardPanel dashboardPanel;
     private final Client client;
     private List<OrderEntry> availableDeliveries = new ArrayList<>();
     private List<OrderEntry> currentDeliveries = new ArrayList<>();
+    private Timer deliveriesPollTimer;
 
     public ClientRiderDashboardState(Client client) {
         super(client, Client.State.RIDER_DASHBOARD);
@@ -35,6 +38,7 @@ public class ClientRiderDashboardState extends ClientState {
     }
 
     private void setupEventListeners() {
+        dashboardPanel.setOnAvailabilityChanged(() -> refreshDeliveries(false));
         dashboardPanel.getRefreshButton().addActionListener(e -> refreshDeliveries(true));
         dashboardPanel.getViewAvailableDetailsButton().addActionListener(e -> viewDetails(dashboardPanel.getSelectedAvailableRow(), availableDeliveries));
         dashboardPanel.getAcceptButton().addActionListener(e -> acceptSelectedDelivery());
@@ -107,6 +111,13 @@ public class ClientRiderDashboardState extends ClientState {
     }
 
     private void refreshDeliveries(boolean showFeedback) {
+        refreshDeliveries(showFeedback, false);
+    }
+
+    private void refreshDeliveries(boolean showFeedback, boolean silentOnError) {
+        if (client.getContext().actor == null) {
+            return;
+        }
         try {
             long riderId = client.getContext().actor.getUuid();
             availableDeliveries = new ArrayList<>(client.server.getAvailableDeliveriesForRider(riderId));
@@ -125,8 +136,45 @@ public class ClientRiderDashboardState extends ClientState {
                 UiComponents.showInfo(dashboardPanel, "Success", "Deliveries refreshed successfully.");
             }
         } catch (Exception ex) {
-            UiComponents.showError(dashboardPanel, "Failed to refresh deliveries: " + ex.getMessage());
+            if (silentOnError) {
+                System.err.println("Background delivery refresh failed: " + ex.getMessage());
+            } else {
+                UiComponents.showError(dashboardPanel, "Failed to refresh deliveries: " + ex.getMessage());
+            }
         }
+    }
+
+    private void startDeliveryPolling() {
+        if (deliveriesPollTimer == null) {
+            deliveriesPollTimer = new Timer(DELIVERIES_POLL_INTERVAL_MS, e -> {
+                if (!enabled || client.getContext().actor == null) {
+                    return;
+                }
+                refreshDeliveries(false, true);
+            });
+            deliveriesPollTimer.setInitialDelay(DELIVERIES_POLL_INTERVAL_MS);
+            deliveriesPollTimer.setRepeats(true);
+        }
+        if (!deliveriesPollTimer.isRunning()) {
+            deliveriesPollTimer.start();
+        }
+    }
+
+    private void stopDeliveryPolling() {
+        if (deliveriesPollTimer != null && deliveriesPollTimer.isRunning()) {
+            deliveriesPollTimer.stop();
+        }
+    }
+
+    public boolean isDeliveryPollingRunning() {
+        return deliveriesPollTimer != null && deliveriesPollTimer.isRunning();
+    }
+
+    public void pollDeliveriesNow() {
+        if (!enabled || client.getContext().actor == null) {
+            return;
+        }
+        refreshDeliveries(false, true);
     }
 
     private void viewDetails(int row, List<OrderEntry> source) {
@@ -168,18 +216,24 @@ public class ClientRiderDashboardState extends ClientState {
     public void onEntry() {
         syncAvailability();
         refreshDeliveries(false);
+        startDeliveryPolling();
     }
 
     @Override
-    public void onExit() {}
+    public void onExit() {
+        stopDeliveryPolling();
+    }
 
     @Override
-    public void onSuspend() {}
+    public void onSuspend() {
+        stopDeliveryPolling();
+    }
 
     @Override
     public void onResume() {
         dashboardPanel.refreshUserDisplay();
         syncAvailability();
         refreshDeliveries(false);
+        startDeliveryPolling();
     }
 }

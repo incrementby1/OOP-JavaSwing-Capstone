@@ -110,6 +110,16 @@ public class CatalogService {
     public synchronized void addMenuItem(MenuItem item) throws IOException {
         validateMenuItem(item);
         List<MenuItem> catalog = catalogStore.readFrom();
+        String normalizedName = item.getName();
+        for (MenuItem existing : catalog) {
+            if (existing != null
+                    && existing.getMerchantId() == item.getMerchantId()
+                    && existing.getName() != null
+                    && existing.getName().trim().equalsIgnoreCase(normalizedName)) {
+                throw new IllegalArgumentException(
+                        "Duplicate menu item: \"" + normalizedName + "\" already exists in your menu.");
+            }
+        }
         boolean idExists = item.getItemId() > 0 && catalog.stream()
                 .anyMatch(existing -> existing != null && existing.getItemId() == item.getItemId());
         if (item.getItemId() <= 0 || idExists) {
@@ -122,16 +132,32 @@ public class CatalogService {
     public synchronized boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
         validateMenuItem(updatedItem);
         List<MenuItem> catalog = catalogStore.readFrom();
+        int targetIndex = -1;
         for (int i = 0; i < catalog.size(); i++) {
             MenuItem existing = catalog.get(i);
             if (existing != null && existing.getItemId() == itemId) {
-                updatedItem.setItemId(itemId);
-                catalog.set(i, updatedItem);
-                catalogStore.writeTo(catalog);
-                return true;
+                targetIndex = i;
+                break;
             }
         }
-        return false;
+        if (targetIndex < 0) {
+            return false;
+        }
+        String normalizedName = updatedItem.getName();
+        for (MenuItem existing : catalog) {
+            if (existing != null
+                    && existing.getItemId() != itemId
+                    && existing.getMerchantId() == updatedItem.getMerchantId()
+                    && existing.getName() != null
+                    && existing.getName().trim().equalsIgnoreCase(normalizedName)) {
+                throw new IllegalArgumentException(
+                        "Duplicate menu item: \"" + normalizedName + "\" already exists in your menu.");
+            }
+        }
+        updatedItem.setItemId(itemId);
+        catalog.set(targetIndex, updatedItem);
+        catalogStore.writeTo(catalog);
+        return true;
     }
 
     public synchronized boolean removeMenuItemById(long itemId) throws IOException {
@@ -164,8 +190,13 @@ public class CatalogService {
         if (item.getName() == null || item.getName().isBlank()) {
             throw new IllegalArgumentException("Menu item name cannot be blank.");
         }
-        if (!Double.isFinite(item.getPrice()) || item.getPrice() <= 0) {
-            throw new IllegalArgumentException("Menu item price must be a finite number greater than 0.");
+        item.setName(item.getName().trim());
+        if (item.getDescription() != null) {
+            item.setDescription(item.getDescription().trim());
         }
+        if (item.getCategory() != null) {
+            item.setCategory(item.getCategory().trim());
+        }
+        InputValidator.validatePrice(item.getPrice());
     }
 }

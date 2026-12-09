@@ -14,11 +14,14 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -150,9 +153,11 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
                 .build();
         ordersTable = ordersBundle.table();
         ordersTableModel = ordersBundle.model();
+        ordersTable.getColumnModel().getColumn(5).setMinWidth(115);
+        ordersTable.getColumnModel().getColumn(5).setPreferredWidth(135);
         ordersSorter = ordersBundle.sorter();
         ordersSorter.setComparator(0, Comparator.comparingLong(AdminDashboardPanel::parsePrefixedLong));
-        ordersSorter.setComparator(5, Comparator.comparingDouble(AdminDashboardPanel::parseCurrency));
+        ordersSorter.setComparator(5, Comparator.comparing(AdminDashboardPanel::parseCurrencyDecimal));
         ordersCountLabel = new JLabel("Showing 0 of 0 orders");
 
         tabbedPane.addTab("Orders", UiBuilder.tabSection(
@@ -243,6 +248,7 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected void onDashboard() {
+        selectTab(0);
         refreshUsers();
         refreshOrders();
         refreshActiveRiders();
@@ -265,13 +271,42 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     }
 
     public void setUsers(List<UserEntry> users) {
-        usersTableModel.setRowCount(0);
+        List<Object[]> candidateRows = new ArrayList<>(users.size());
         int merchants = 0;
         for (UserEntry entry : users) {
             if (entry == null) continue;
             if (entry.role == Actor.Role.MERCHANT) merchants++;
-            usersTableModel.addRow(new Object[]{entry.uuid, entry.username, entry.role != null ? entry.role.name() : "UNKNOWN"});
+            candidateRows.add(new Object[]{entry.uuid, entry.username, entry.role != null ? entry.role.name() : "UNKNOWN"});
         }
+
+        if (!rowsEqual(usersTableModel, candidateRows)) {
+            int viewRow = usersTable.getSelectedRow();
+            Object selectedUserId = null;
+            if (viewRow >= 0) {
+                int modelRow = usersTable.convertRowIndexToModel(viewRow);
+                if (modelRow >= 0 && modelRow < usersTableModel.getRowCount()) {
+                    selectedUserId = usersTableModel.getValueAt(modelRow, 0);
+                }
+            }
+
+            usersTableModel.setRowCount(0);
+            for (Object[] row : candidateRows) {
+                usersTableModel.addRow(row);
+            }
+
+            if (selectedUserId != null) {
+                for (int r = 0; r < usersTableModel.getRowCount(); r++) {
+                    if (Objects.equals(usersTableModel.getValueAt(r, 0), selectedUserId)) {
+                        int restoredViewRow = usersTable.convertRowIndexToView(r);
+                        if (restoredViewRow >= 0) {
+                            usersTable.setRowSelectionInterval(restoredViewRow, restoredViewRow);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
         this.cachedUsersCount = usersTableModel.getRowCount();
         this.cachedMerchantsCount = merchants;
         totalUsersLabel.setText(String.valueOf(cachedUsersCount));
@@ -283,28 +318,59 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     public void setOrders(List<OrderEntry> orders, Map<Long, String> userNames) {
         this.loadedOrders = new ArrayList<>(orders);
         this.loadedUserNames = userNames != null ? userNames : Collections.emptyMap();
-        ordersTableModel.setRowCount(0);
 
-        double revenue = 0.0;
+        List<Object[]> candidateRows = new ArrayList<>(loadedOrders.size());
+        BigDecimal revenue = BigDecimal.ZERO;
         int active = 0;
         for (OrderEntry entry : loadedOrders) {
-            double total = entry.order != null ? entry.order.totalPrice : 0.0;
-            if (entry.status != Order.Status.CANCELLED) revenue += total;
+            BigDecimal total = orderTotalDecimal(entry);
+            if (entry.status != Order.Status.CANCELLED) {
+                revenue = revenue.add(total);
+            }
             if (entry.status != Order.Status.DELIVERED && entry.status != Order.Status.RECEIVED && entry.status != Order.Status.CANCELLED) {
                 active++;
             }
-            ordersTableModel.addRow(new Object[]{
+            candidateRows.add(new Object[]{
                     "#" + entry.orderId,
                     UiComponents.formatUserReference(entry.customerId, loadedUserNames),
                     UiComponents.formatUserReference(entry.merchantId, loadedUserNames),
                     UiComponents.formatUserReference(entry.riderId, loadedUserNames),
                     entry.status != null ? entry.status.name() : "UNKNOWN",
-                    String.format("$%.2f", total)
+                    UiComponents.formatCurrency(total)
             });
         }
+
+        if (!rowsEqual(ordersTableModel, candidateRows)) {
+            int viewRow = ordersTable.getSelectedRow();
+            Object selectedOrderId = null;
+            if (viewRow >= 0) {
+                int modelRow = ordersTable.convertRowIndexToModel(viewRow);
+                if (modelRow >= 0 && modelRow < ordersTableModel.getRowCount()) {
+                    selectedOrderId = ordersTableModel.getValueAt(modelRow, 0);
+                }
+            }
+
+            ordersTableModel.setRowCount(0);
+            for (Object[] row : candidateRows) {
+                ordersTableModel.addRow(row);
+            }
+
+            if (selectedOrderId != null) {
+                for (int r = 0; r < ordersTableModel.getRowCount(); r++) {
+                    if (Objects.equals(ordersTableModel.getValueAt(r, 0), selectedOrderId)) {
+                        int restoredViewRow = ordersTable.convertRowIndexToView(r);
+                        if (restoredViewRow >= 0) {
+                            ordersTable.setRowSelectionInterval(restoredViewRow, restoredViewRow);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
         ordersTabTotalLabel.setText(String.valueOf(loadedOrders.size()));
         ordersTabActiveLabel.setText(String.valueOf(active));
-        ordersTabRevenueLabel.setText(String.format("$%.2f", revenue));
+        ordersTabRevenueLabel.setText(UiComponents.formatCurrency(revenue));
         totalOrdersLabel.setText(String.valueOf(loadedOrders.size()));
         updateOrdersCountFooter();
         rebuildSystemOverview();
@@ -344,10 +410,10 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             int start = Math.max(0, loadedOrders.size() - 4);
             for (int i = loadedOrders.size() - 1; i >= start; i--) {
                 OrderEntry entry = loadedOrders.get(i);
-                double total = entry.order != null ? entry.order.totalPrice : 0.0;
+                BigDecimal total = orderTotalDecimal(entry);
                 systemActivityFeedPanel.add(UiComponents.createFeedItem(
                         entry.status != null ? entry.status.name() : "UNKNOWN",
-                        "Order #" + entry.orderId + " · $" + String.format("%.2f", total)
+                        "Order #" + entry.orderId + " · " + UiComponents.formatCurrency(total)
                 ));
                 if (i > start) systemActivityFeedPanel.add(Box.createVerticalStrut(8));
             }
@@ -377,9 +443,20 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         }
     }
 
+    private void refreshAllSilently() {
+        try {
+            Map<String, UserEntry> usersMap = server.getAllUsers();
+            setUsers(new ArrayList<>(usersMap.values()));
+            setOrders(server.getAllOrders(), UiComponents.buildUserDisplayMap(usersMap));
+        } catch (IOException e) {
+            System.err.println("Failed to refresh admin users/orders: " + e.getMessage());
+        }
+        refreshActiveRiders();
+    }
+
     public void startRiderRefreshTimer() {
         if (riderRefreshTimer == null) {
-            riderRefreshTimer = new Timer(3000, e -> refreshActiveRiders());
+            riderRefreshTimer = new Timer(3000, e -> refreshAllSilently());
             riderRefreshTimer.setInitialDelay(3000);
         }
         if (!riderRefreshTimer.isRunning()) riderRefreshTimer.start();
@@ -387,6 +464,10 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
 
     public void stopRiderRefreshTimer() {
         if (riderRefreshTimer != null) riderRefreshTimer.stop();
+    }
+
+    public boolean isRiderRefreshTimerRunning() {
+        return riderRefreshTimer != null && riderRefreshTimer.isRunning();
     }
 
     public JButton getRefreshUsersButton() { return refreshUsersButton; }
@@ -403,13 +484,49 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         }
     }
 
-    private static double parseCurrency(Object value) {
-        if (value == null) return 0.0;
+    private static BigDecimal orderTotalDecimal(OrderEntry entry) {
+        if (entry == null || entry.order == null) {
+            return BigDecimal.ZERO;
+        }
+        if (entry.order.items != null && !entry.order.items.isEmpty()) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (Order.LineItem item : entry.order.items) {
+                if (item != null) {
+                    sum = sum.add(item.subtotalDecimal());
+                }
+            }
+            return sum.setScale(2, RoundingMode.HALF_UP);
+        }
+        return Double.isFinite(entry.order.totalPrice)
+                ? BigDecimal.valueOf(entry.order.totalPrice)
+                : BigDecimal.ZERO;
+    }
+
+    private static boolean rowsEqual(DefaultTableModel model, List<Object[]> candidateRows) {
+        if (model.getRowCount() != candidateRows.size()) {
+            return false;
+        }
+        for (int r = 0; r < candidateRows.size(); r++) {
+            Object[] row = candidateRows.get(r);
+            if (model.getColumnCount() != row.length) {
+                return false;
+            }
+            for (int c = 0; c < row.length; c++) {
+                if (!Objects.equals(model.getValueAt(r, c), row[c])) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static BigDecimal parseCurrencyDecimal(Object value) {
+        if (value == null) return BigDecimal.ZERO;
         String raw = value.toString().replace("$", "").replace(",", "").trim();
         try {
-            return Double.parseDouble(raw);
+            return new BigDecimal(raw);
         } catch (NumberFormatException e) {
-            return 0.0;
+            return BigDecimal.ZERO;
         }
     }
 }

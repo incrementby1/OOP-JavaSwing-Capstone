@@ -83,9 +83,8 @@ public class AuthService {
         if (user == null || user.isBlank()) {
             throw new IllegalArgumentException("Username cannot be blank.");
         }
-        if (pass == null || pass.isEmpty()) {
-            throw new IllegalArgumentException("Password cannot be empty.");
-        }
+        user = user.trim();
+        InputValidator.validateAsciiPassword(pass);
         if (vpass == null || role == null) {
             throw new IllegalArgumentException("Validation password and role are required.");
         }
@@ -127,9 +126,7 @@ public class AuthService {
         if (username == null || currentPass == null || newPass == null || confirmPass == null) {
             throw new IllegalArgumentException("Password fields cannot be null.");
         }
-        if (newPass.isEmpty()) {
-            throw new IllegalArgumentException("New password cannot be empty.");
-        }
+        InputValidator.validateAsciiPassword(newPass);
         if (!newPass.equals(confirmPass)) {
             throw new UnlikeValidationPasswordException("");
         }
@@ -147,6 +144,7 @@ public class AuthService {
         if (oldUsername == null || newUsername == null || newUsername.isBlank()) {
             throw new IllegalArgumentException("Username cannot be blank.");
         }
+        newUsername = newUsername.trim();
         List<UserEntry> users = userStore.readFrom();
         UserEntry entry = findByUsername(users, oldUsername);
         if (entry == null) {

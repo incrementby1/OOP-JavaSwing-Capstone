@@ -8,6 +8,7 @@ import morsel.model.exceptions.InvalidCredentialsException;
 import morsel.model.exceptions.NoSuchUserException;
 import morsel.model.exceptions.UnlikeValidationPasswordException;
 import morsel.model.exceptions.UserAlreadyExistsException;
+import morsel.service.InputValidator;
 import morsel.view.ProfilePanel;
 import morsel.view.UiBuilder;
 import morsel.view.UiComponents;
@@ -52,7 +53,7 @@ public class ClientProfileState extends ClientState {
             UiComponents.showInfo(profilePanel, "Success", "Profile updated successfully!");
         } catch (UserAlreadyExistsException ex) {
             UiComponents.showError(profilePanel, "Username already exists. Please choose another.");
-        } catch (NoSuchUserException | IOException ex) {
+        } catch (IllegalArgumentException | NoSuchUserException | IOException ex) {
             UiComponents.showError(profilePanel, "Failed to update profile: " + ex.getMessage());
         }
     }
@@ -82,8 +83,11 @@ public class ClientProfileState extends ClientState {
             return;
         }
         try {
+            InputValidator.validateAsciiPassword(newPass);
             client.server.updatePassword(client.getContext().actor.getUsername(), currentPass, newPass, confirmPass);
             UiComponents.showInfo(profilePanel, "Success", "Password changed successfully!");
+        } catch (IllegalArgumentException ex) {
+            UiComponents.showError(profilePanel, ex.getMessage());
         } catch (InvalidCredentialsException ex) {
             UiComponents.showError(profilePanel, "Current password is incorrect.");
         } catch (UnlikeValidationPasswordException ex) {

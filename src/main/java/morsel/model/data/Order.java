@@ -1,5 +1,7 @@
 package morsel.model.data;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,8 +32,17 @@ public class Order {
             this.quantity = quantity;
         }
 
+        public BigDecimal subtotalDecimal() {
+            if (quantity <= 0 || !Double.isFinite(unitPrice) || unitPrice < 0) {
+                return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+            return BigDecimal.valueOf(unitPrice)
+                    .multiply(BigDecimal.valueOf(quantity))
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+
         public double subtotal() {
-            return unitPrice * quantity;
+            return subtotalDecimal().doubleValue();
         }
     }
 
@@ -53,8 +64,8 @@ public class Order {
             return;
         }
         for (LineItem existing : items) {
-            if (existing.itemId == item.getItemId() && Objects.equals(existing.name, item.getName())) {
-                existing.quantity += quantity;
+            if (existing != null && existing.itemId == item.getItemId() && Objects.equals(existing.name, item.getName())) {
+                existing.quantity = (int) Math.min(Integer.MAX_VALUE, (long) existing.quantity + quantity);
                 recalculateTotal();
                 return;
             }
@@ -63,16 +74,22 @@ public class Order {
         recalculateTotal();
     }
 
-    public void recalculateTotal() {
-        double sum = 0.0;
+    public BigDecimal recalculateTotalDecimal() {
+        BigDecimal sum = BigDecimal.ZERO;
         if (items != null) {
             for (LineItem item : items) {
                 if (item != null && item.quantity > 0 && Double.isFinite(item.unitPrice) && item.unitPrice >= 0) {
-                    sum += item.subtotal();
+                    sum = sum.add(item.subtotalDecimal());
                 }
             }
         }
-        this.totalPrice = Math.round(sum * 100.0) / 100.0;
+        BigDecimal scaled = sum.setScale(2, RoundingMode.HALF_UP);
+        this.totalPrice = scaled.doubleValue();
+        return scaled;
+    }
+
+    public void recalculateTotal() {
+        recalculateTotalDecimal();
     }
 
     /**
