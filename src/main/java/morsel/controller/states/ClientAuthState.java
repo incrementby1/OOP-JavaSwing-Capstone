@@ -10,6 +10,7 @@ import morsel.model.data.UserEntry;
 import morsel.model.exceptions.InvalidCredentialsException;
 import morsel.model.exceptions.UnlikeValidationPasswordException;
 import morsel.model.exceptions.UserAlreadyExistsException;
+import morsel.service.InputValidator;
 import morsel.view.AuthPanel;
 import morsel.view.UiComponents;
 
@@ -48,6 +49,10 @@ public class ClientAuthState extends ClientState {
             UiComponents.showError(authPanel, "Please enter both username and password.");
             return;
         }
+        if (!InputValidator.isAsciiPrintablePassword(password)) {
+            UiComponents.showError(authPanel, "Password may only contain standard ASCII keyboard-printable characters.");
+            return;
+        }
         try {
             UserEntry userEntry = client.server.validateCredentials(username, new String(password));
             Actor actor = switch (userEntry.role) {
@@ -82,19 +87,31 @@ public class ClientAuthState extends ClientState {
             UiComponents.showError(authPanel, "Please enter a password.");
             return;
         }
+        try {
+            InputValidator.validateAsciiPassword(password);
+        } catch (IllegalArgumentException ex) {
+            UiComponents.showError(authPanel, ex.getMessage());
+            return;
+        }
         if (!password.equals(confirm)) {
             UiComponents.showError(authPanel, "Passwords do not match.");
             return;
         }
+        Actor.Role role;
         try {
-            Actor.Role role = Actor.Role.valueOf(authPanel.getSelectedRole());
+            role = Actor.Role.valueOf(authPanel.getSelectedRole());
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            UiComponents.showError(authPanel, "Invalid role selected.");
+            return;
+        }
+        try {
             client.server.registerCredentials(username, password, confirm, role);
             UiComponents.showInfo(authPanel, "Success", "Registration successful! Please login.");
             authPanel.showLoginPanel();
             authPanel.clearRegisterFields();
             authPanel.clearLoginFields();
         } catch (IllegalArgumentException ex) {
-            UiComponents.showError(authPanel, "Invalid role selected.");
+            UiComponents.showError(authPanel, ex.getMessage());
         } catch (UnlikeValidationPasswordException ex) {
             UiComponents.showError(authPanel, "Passwords do not match.");
         } catch (UserAlreadyExistsException ex) {

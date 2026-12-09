@@ -65,8 +65,26 @@ public final class ThemeManager {
         boolean success = dark ? FlatDarkLaf.setup() : FlatLightLaf.setup();
         if (success && refreshWindows) {
             FlatLaf.updateUI();
+            syncAllThemeToggleButtons();
         }
         return success;
+    }
+
+    /**
+     * Re-applies the active Look and Feel and toggle button labels to a component hierarchy
+     * (such as a previously detached panel restored from the navigation stack).
+     */
+    public static void refreshHierarchy(Component root) {
+        if (root == null) {
+            return;
+        }
+        SwingUtilities.updateComponentTreeUI(root);
+        syncButtonsInHierarchy(root);
+        if (root instanceof BaseDashboardPanel dashboard) {
+            dashboard.onThemeChanged();
+        }
+        root.revalidate();
+        root.repaint();
     }
 
     /**
@@ -78,7 +96,7 @@ public final class ThemeManager {
         button.setIconTextGap(8);
         button.putClientProperty(
                 FlatClientProperties.STYLE,
-                "background: $Morsel.accentButtonBg; foreground: $Morsel.accentButtonFg; font: bold"
+                "background: $Morsel.accentButtonBg; hoverBackground: $Morsel.accentButtonHoverBg; pressedBackground: $Morsel.accentButtonPressedBg; foreground: $Morsel.accentButtonFg; font: bold"
         );
         syncToggleButtonLabel(button);
 

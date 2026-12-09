@@ -14,6 +14,8 @@ import morsel.view.UiComponents;
 import javax.swing.*;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,10 +27,13 @@ import java.util.Map;
  */
 public class ClientMerchantDashboardState extends ClientState {
 
+    private static final int ORDERS_POLL_INTERVAL_MS = 3000;
+
     private final MerchantDashboardPanel dashboardPanel;
     private final Client client;
     private List<OrderEntry> currentOrders = new ArrayList<>();
     private List<MenuItem> currentMenuItems = new ArrayList<>();
+    private Timer ordersPollTimer;
 
     public ClientMerchantDashboardState(Client client) {
         super(client, Client.State.MERCHANT_DASHBOARD);
@@ -94,11 +99,12 @@ public class ClientMerchantDashboardState extends ClientState {
                         ? "Order #" + entry.orderId + " is ready and assigned to an active rider."
                         : "Order #" + entry.orderId + " is ready and waiting for an available rider.");
             }
-            refreshOrders();
         } catch (OrderAlreadyCancelledException ex) {
             UiComponents.showWarning(dashboardPanel, "Orders", "This order is already cancelled.");
         } catch (NoSuchOrderException | IOException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to update order: " + ex.getMessage());
+        } finally {
+            refreshOrders();
         }
     }
 
@@ -122,6 +128,8 @@ public class ClientMerchantDashboardState extends ClientState {
                     refreshMenu();
                     UiComponents.showInfo(dashboardPanel, "Success", "Menu item updated successfully!");
                 }
+            } catch (IllegalArgumentException ex) {
+                UiComponents.showError(dashboardPanel, ex.getMessage());
             } catch (IOException ex) {
                 UiComponents.showError(dashboardPanel, "Failed to save menu item: " + ex.getMessage());
             }
@@ -147,14 +155,58 @@ public class ClientMerchantDashboardState extends ClientState {
     }
 
     private void refreshOrders() {
+        refreshOrders(false);
+    }
+
+    private void refreshOrders(boolean silentOnError) {
+        if (client.getContext().actor == null) {
+            return;
+        }
         try {
             long userId = client.getContext().actor.getUuid();
             currentOrders = new ArrayList<>(client.server.getManagedOrders(userId));
             dashboardPanel.setOrders(currentOrders, loadUserDisplayMap());
             updateAnalytics();
         } catch (IOException ex) {
-            UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
+            if (silentOnError) {
+                System.err.println("Background merchant order refresh failed: " + ex.getMessage());
+            } else {
+                UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
+            }
         }
+    }
+
+    private void startOrderPolling() {
+        if (ordersPollTimer == null) {
+            ordersPollTimer = new Timer(ORDERS_POLL_INTERVAL_MS, e -> {
+                if (!enabled || client.getContext().actor == null) {
+                    return;
+                }
+                refreshOrders(true);
+            });
+            ordersPollTimer.setInitialDelay(ORDERS_POLL_INTERVAL_MS);
+            ordersPollTimer.setRepeats(true);
+        }
+        if (!ordersPollTimer.isRunning()) {
+            ordersPollTimer.start();
+        }
+    }
+
+    private void stopOrderPolling() {
+        if (ordersPollTimer != null && ordersPollTimer.isRunning()) {
+            ordersPollTimer.stop();
+        }
+    }
+
+    public boolean isOrderPollingRunning() {
+        return ordersPollTimer != null && ordersPollTimer.isRunning();
+    }
+
+    public void pollOrdersNow() {
+        if (!enabled || client.getContext().actor == null) {
+            return;
+        }
+        refreshOrders(true);
     }
 
     private void updateAnalytics() {
@@ -166,10 +218,16 @@ public class ClientMerchantDashboardState extends ClientState {
                 .filter(o -> o.status == Order.Status.CANCELLED)
                 .count();
         long active = totalOrders - completed - cancelled;
-        double revenue = currentOrders.stream()
-                .filter(o -> o.status != Order.Status.CANCELLED && o.order != null)
-                .mapToDouble(o -> o.order.totalPrice)
-                .sum();
+        BigDecimal revenue = BigDecimal.ZERO;
+        for (OrderEntry entry : currentOrders) {
+            if (entry.status != Order.Status.CANCELLED && entry.order != null) {
+                if (entry.order.items != null && !entry.order.items.isEmpty()) {
+                    revenue = revenue.add(entry.order.recalculateTotalDecimal());
+                } else if (Double.isFinite(entry.order.totalPrice)) {
+                    revenue = revenue.add(BigDecimal.valueOf(entry.order.totalPrice).setScale(2, RoundingMode.HALF_UP));
+                }
+            }
+        }
         dashboardPanel.setAnalyticsMetrics(totalOrders, active, completed, cancelled, revenue);
     }
 
@@ -216,18 +274,24 @@ public class ClientMerchantDashboardState extends ClientState {
     public void onEntry() {
         refreshOrders();
         refreshMenu();
+        startOrderPolling();
     }
 
     @Override
-    public void onExit() {}
+    public void onExit() {
+        stopOrderPolling();
+    }
 
     @Override
-    public void onSuspend() {}
+    public void onSuspend() {
+        stopOrderPolling();
+    }
 
     @Override
     public void onResume() {
         dashboardPanel.refreshUserDisplay();
         refreshOrders();
         refreshMenu();
+        startOrderPolling();
     }
 }

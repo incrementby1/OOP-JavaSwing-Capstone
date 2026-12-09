@@ -89,59 +89,114 @@ public class CatalogService {
         return (size > 0 && size <= MAX_MENU_IMAGE_SIZE) ? Files.readAllBytes(path) : null;
     }
 
-    public List<MenuItem> getCatalog() throws IOException {
+    public synchronized List<MenuItem> getCatalog() throws IOException {
         return catalogStore.readFrom();
     }
 
-    public List<MenuItem> searchCatalog(String query) throws IOException {
+    public synchronized List<MenuItem> searchCatalog(String query) throws IOException {
         List<MenuItem> all = catalogStore.readFrom();
         if (query == null || query.isBlank()) {
             return all;
         }
         String q = query.toLowerCase().trim();
         return all.stream()
-                .filter(item -> (item.getName() != null && item.getName().toLowerCase().contains(q))
+                .filter(item -> item != null && (
+                        (item.getName() != null && item.getName().toLowerCase().contains(q))
                         || (item.getDescription() != null && item.getDescription().toLowerCase().contains(q))
-                        || (item.getCategory() != null && item.getCategory().toLowerCase().contains(q)))
+                        || (item.getCategory() != null && item.getCategory().toLowerCase().contains(q))))
                 .toList();
     }
 
-    public void addMenuItem(MenuItem item) throws IOException {
-        assert item != null;
-        if (item.getItemId() <= 0) {
+    public synchronized void addMenuItem(MenuItem item) throws IOException {
+        validateMenuItem(item);
+        List<MenuItem> catalog = catalogStore.readFrom();
+        String normalizedName = item.getName();
+        for (MenuItem existing : catalog) {
+            if (existing != null
+                    && existing.getMerchantId() == item.getMerchantId()
+                    && existing.getName() != null
+                    && existing.getName().trim().equalsIgnoreCase(normalizedName)) {
+                throw new IllegalArgumentException(
+                        "Duplicate menu item: \"" + normalizedName + "\" already exists in your menu.");
+            }
+        }
+        boolean idExists = item.getItemId() > 0 && catalog.stream()
+                .anyMatch(existing -> existing != null && existing.getItemId() == item.getItemId());
+        if (item.getItemId() <= 0 || idExists) {
             item.setItemId(idGenerator.nextMenuItemId());
         }
-        List<MenuItem> catalog = catalogStore.readFrom();
         catalog.add(item);
         catalogStore.writeTo(catalog);
     }
 
-    public boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
-        assert updatedItem != null;
+    public synchronized boolean updateMenuItemById(long itemId, MenuItem updatedItem) throws IOException {
+        validateMenuItem(updatedItem);
         List<MenuItem> catalog = catalogStore.readFrom();
+        int targetIndex = -1;
         for (int i = 0; i < catalog.size(); i++) {
-            if (catalog.get(i).getItemId() == itemId) {
-                updatedItem.setItemId(itemId);
-                catalog.set(i, updatedItem);
-                catalogStore.writeTo(catalog);
-                return true;
+            MenuItem existing = catalog.get(i);
+            if (existing != null && existing.getItemId() == itemId) {
+                targetIndex = i;
+                break;
             }
         }
-        return false;
+        if (targetIndex < 0) {
+            return false;
+        }
+        String normalizedName = updatedItem.getName();
+        for (MenuItem existing : catalog) {
+            if (existing != null
+                    && existing.getItemId() != itemId
+                    && existing.getMerchantId() == updatedItem.getMerchantId()
+                    && existing.getName() != null
+                    && existing.getName().trim().equalsIgnoreCase(normalizedName)) {
+                throw new IllegalArgumentException(
+                        "Duplicate menu item: \"" + normalizedName + "\" already exists in your menu.");
+            }
+        }
+        updatedItem.setItemId(itemId);
+        catalog.set(targetIndex, updatedItem);
+        catalogStore.writeTo(catalog);
+        return true;
     }
 
-    public boolean removeMenuItemById(long itemId) throws IOException {
+    public synchronized boolean removeMenuItemById(long itemId) throws IOException {
         List<MenuItem> catalog = catalogStore.readFrom();
-        boolean removed = catalog.removeIf(item -> item.getItemId() == itemId);
+        boolean removed = catalog.removeIf(item -> item != null && item.getItemId() == itemId);
         if (removed) {
             catalogStore.writeTo(catalog);
         }
         return removed;
     }
 
-    public List<MenuItem> getMerchantMenu(long merchantId) throws IOException {
+    public synchronized List<MenuItem> getMerchantMenu(long merchantId) throws IOException {
         return catalogStore.readFrom().stream()
-                .filter(item -> item.getMerchantId() == merchantId)
+                .filter(item -> item != null && item.getMerchantId() == merchantId)
                 .toList();
+    }
+
+    public synchronized long getMaxMenuItemId() throws IOException {
+        return catalogStore.readFrom().stream()
+                .filter(item -> item != null)
+                .mapToLong(MenuItem::getItemId)
+                .max()
+                .orElse(0L);
+    }
+
+    private void validateMenuItem(MenuItem item) {
+        if (item == null) {
+            throw new IllegalArgumentException("Menu item cannot be null.");
+        }
+        if (item.getName() == null || item.getName().isBlank()) {
+            throw new IllegalArgumentException("Menu item name cannot be blank.");
+        }
+        item.setName(item.getName().trim());
+        if (item.getDescription() != null) {
+            item.setDescription(item.getDescription().trim());
+        }
+        if (item.getCategory() != null) {
+            item.setCategory(item.getCategory().trim());
+        }
+        InputValidator.validatePrice(item.getPrice());
     }
 }

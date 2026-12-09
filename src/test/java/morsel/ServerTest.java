@@ -9,6 +9,7 @@ import morsel.model.data.MenuItem;
 import morsel.model.data.Order;
 import morsel.model.data.OrderEntry;
 import morsel.model.data.UserEntry;
+import morsel.model.exceptions.EmptyCartException;
 import morsel.model.exceptions.InvalidCredentialsException;
 import morsel.model.exceptions.UserAlreadyExistsException;
 import morsel.view.ImageUtils;
@@ -245,5 +246,168 @@ class ServerTest {
         JsonNode migratedJson = new ObjectMapper().readTree(legacyDir.resolve("userStore.json").toFile());
         assertTrue(migratedJson.isArray(), "Legacy map userStore.json should auto-migrate to JSON array");
         assertEquals("legacyUser", migratedJson.get(0).get("username").asText());
+    }
+
+    @Test
+    void rejectDeliveryWorksForPooledAndAssignedOrdersAndSkipsRejectingRider() throws Exception {
+        server.registerCredentials("c1", "pw", "pw", Actor.Role.CUSTOMER);
+        server.registerCredentials("m1", "pw", "pw", Actor.Role.MERCHANT);
+        server.registerCredentials("r1", "pw", "pw", Actor.Role.RIDER);
+        server.registerCredentials("r2", "pw", "pw", Actor.Role.RIDER);
+
+        UserEntry cust = server.validateCredentials("c1", "pw");
+        UserEntry merch = server.validateCredentials("m1", "pw");
+        UserEntry r1 = server.validateCredentials("r1", "pw");
+        UserEntry r2 = server.validateCredentials("r2", "pw");
+
+        MenuItem item = new MenuItem("Pizza", "Cheese", 11.00, merch.uuid, "Main");
+        server.addMenuItem(item);
+
+        // Pooled order (no rider online at assignment time)
+        Order pooledOrder = new Order();
+        pooledOrder.addItem(item, 1);
+        OrderEntry pooled = server.createOrder(pooledOrder, merch.uuid, cust.uuid);
+        assertTrue(server.updateOrderStatus(merch.uuid, pooled.orderId, Order.Status.DRIVER_ASSIGNMENT));
+        assertFalse(server.assignActiveRider(pooled.orderId));
+
+        // Rider 1 sees pooled order and rejects it; Rider 1 no longer sees it, Rider 2 still sees it
+        assertEquals(1, server.getAvailableDeliveriesForRider(r1.uuid).size());
+        assertTrue(server.rejectDelivery(r1.uuid, pooled.orderId));
+        assertTrue(server.getAvailableDeliveriesForRider(r1.uuid).isEmpty());
+        assertEquals(1, server.getAvailableDeliveriesForRider(r2.uuid).size());
+
+        // Rider 1 goes online; assignActiveRider skips Rider 1 (who rejected it) and leaves unassigned when no other rider is online
+        Rider rider1 = new Rider(r1.uuid);
+        rider1.setUsername(r1.username);
+        server.updateRiderAvailability(rider1, true);
+        assertFalse(server.assignActiveRider(pooled.orderId));
+
+        // Rider 2 goes online; assignActiveRider assigns to Rider 2
+        Rider rider2 = new Rider(r2.uuid);
+        rider2.setUsername(r2.username);
+        server.updateRiderAvailability(rider2, true);
+        assertTrue(server.assignActiveRider(pooled.orderId));
+        assertEquals(1, server.getAvailableDeliveriesForRider(r2.uuid).size());
+        assertTrue(server.getAvailableDeliveriesForRider(r1.uuid).isEmpty());
+
+        // Rider 1 cannot steal an order specifically assigned to Rider 2
+        assertFalse(server.acceptDelivery(r1.uuid, pooled.orderId));
+
+        // Rider 2 rejects; no other eligible active rider remains -> unassigned (-1)
+        assertTrue(server.rejectDelivery(r2.uuid, pooled.orderId));
+        assertTrue(server.getAvailableDeliveriesForRider(r2.uuid).isEmpty());
+    }
+
+    @Test
+    void riderGoingOfflineReleasesAssignedOrderAndLoadBalancingWorks() throws Exception {
+        server.registerCredentials("c2", "pw", "pw", Actor.Role.CUSTOMER);
+        server.registerCredentials("m2", "pw", "pw", Actor.Role.MERCHANT);
+        server.registerCredentials("ra", "pw", "pw", Actor.Role.RIDER);
+        server.registerCredentials("rb", "pw", "pw", Actor.Role.RIDER);
+
+        UserEntry cust = server.validateCredentials("c2", "pw");
+        UserEntry merch = server.validateCredentials("m2", "pw");
+        UserEntry ra = server.validateCredentials("ra", "pw");
+        UserEntry rb = server.validateCredentials("rb", "pw");
+
+        MenuItem item = new MenuItem("Sushi", "Salmon", 15.00, merch.uuid, "Main");
+        server.addMenuItem(item);
+
+        Rider riderA = new Rider(ra.uuid);
+        Rider riderB = new Rider(rb.uuid);
+        server.updateRiderAvailability(riderA, true);
+
+        Order o1 = new Order();
+        o1.addItem(item, 1);
+        OrderEntry e1 = server.createOrder(o1, merch.uuid, cust.uuid);
+        assertTrue(server.updateOrderStatus(merch.uuid, e1.orderId, Order.Status.DRIVER_ASSIGNMENT));
+        assertTrue(server.assignActiveRider(e1.orderId));
+        assertEquals(1, server.getAvailableDeliveriesForRider(ra.uuid).size());
+
+        // Rider A goes offline before accepting -> order returns to pool so Rider B can see & accept it
+        server.updateRiderAvailability(riderA, false);
+        assertEquals(1, server.getAvailableDeliveriesForRider(rb.uuid).size());
+
+        // Both riders online: Rider B accepts o1, so next order load-balances to Rider A
+        server.updateRiderAvailability(riderB, true);
+        assertTrue(server.acceptDelivery(rb.uuid, e1.orderId));
+        server.updateRiderAvailability(riderA, true);
+
+        Order o2 = new Order();
+        o2.addItem(item, 2);
+        OrderEntry e2 = server.createOrder(o2, merch.uuid, cust.uuid);
+        assertTrue(server.updateOrderStatus(merch.uuid, e2.orderId, Order.Status.DRIVER_ASSIGNMENT));
+        assertTrue(server.assignActiveRider(e2.orderId));
+        assertEquals(1, server.getAvailableDeliveriesForRider(ra.uuid).size());
+        assertTrue(server.getAvailableDeliveriesForRider(rb.uuid).isEmpty());
+    }
+
+    @Test
+    void enforcesRoleTransitionAuthorizationEmptyOrderAndInvalidMenuValidation() throws Exception {
+        server.registerCredentials("c3", "pw", "pw", Actor.Role.CUSTOMER);
+        server.registerCredentials("m3", "pw", "pw", Actor.Role.MERCHANT);
+        server.registerCredentials("r3", "pw", "pw", Actor.Role.RIDER);
+
+        UserEntry cust = server.validateCredentials("c3", "pw");
+        UserEntry merch = server.validateCredentials("m3", "pw");
+        UserEntry rid = server.validateCredentials("r3", "pw");
+
+        assertThrows(EmptyCartException.class, () -> server.createOrder(new Order(), merch.uuid, cust.uuid));
+        assertThrows(IllegalArgumentException.class, () -> server.addMenuItem(new MenuItem("", "Desc", 5.0, merch.uuid, "Cat")));
+        assertThrows(IllegalArgumentException.class, () -> server.addMenuItem(new MenuItem("Bad", "Desc", 0.0, merch.uuid, "Cat")));
+
+        MenuItem item = new MenuItem("Curry", "Mild", 10.0, merch.uuid, "Main");
+        server.addMenuItem(item);
+        Order order = new Order();
+        order.addItem(item, 1);
+        OrderEntry entry = server.createOrder(order, merch.uuid, cust.uuid);
+
+        // -1 must never match unassigned riderId == -1
+        assertTrue(server.getManagedOrders(-1L).isEmpty());
+        assertThrows(IllegalStateException.class, () -> server.updateOrderStatus(-1L, entry.orderId, Order.Status.CANCELLED));
+
+        // Customer cannot move order to PREPARING or DELIVERED
+        assertThrows(IllegalStateException.class, () -> server.updateOrderStatus(cust.uuid, entry.orderId, Order.Status.PREPARING));
+        assertTrue(server.updateOrderStatus(merch.uuid, entry.orderId, Order.Status.DRIVER_ASSIGNMENT));
+        assertTrue(server.acceptDelivery(rid.uuid, entry.orderId));
+
+        // Merchant cannot mark order DELIVERED; Rider cannot mark order RECEIVED
+        assertThrows(IllegalStateException.class, () -> server.updateOrderStatus(merch.uuid, entry.orderId, Order.Status.DELIVERED));
+        assertTrue(server.updateOrderStatus(rid.uuid, entry.orderId, Order.Status.DELIVERED));
+        assertThrows(IllegalStateException.class, () -> server.updateOrderStatus(rid.uuid, entry.orderId, Order.Status.RECEIVED));
+    }
+
+    @Test
+    void reconcilesStaleIdGeneratorAndSyncsActiveRiderOnUsernameUpdateAndDelete() throws Exception {
+        Path staleDir = tempDir.resolve("stale");
+        Files.createDirectories(staleDir);
+        Files.writeString(staleDir.resolve("userStore.json"), """
+                [
+                  { "username": "a", "hashedPassword": "abc", "role": "ADMIN", "uuid": 1 },
+                  { "username": "rider7", "hashedPassword": "abc", "role": "RIDER", "uuid": 7 }
+                ]
+                """);
+        Files.writeString(staleDir.resolve("sharedState.json"), """
+                { "uuid": 6, "oid": 0, "mid": 1 }
+                """);
+
+        Server reconciled = new Server(staleDir.toString());
+        reconciled.run();
+
+        reconciled.registerCredentials("newcust", "pw", "pw", Actor.Role.CUSTOMER);
+        UserEntry newCust = reconciled.validateCredentials("newcust", "pw");
+        assertTrue(newCust.uuid >= 8, "Expected new UUID >= 8 to avoid colliding with existing uuid=7, got " + newCust.uuid);
+
+        reconciled.registerCredentials("riderA", "pw", "pw", Actor.Role.RIDER);
+        UserEntry ra = reconciled.validateCredentials("riderA", "pw");
+        Rider rider = new Rider(ra.uuid);
+        rider.setUsername(ra.username);
+        reconciled.updateRiderAvailability(rider, true);
+
+        reconciled.updateUsername("riderA", "riderRenamed");
+        assertEquals("riderRenamed", reconciled.getActiveRiders().get(0).getUsername());
+
+        reconciled.deleteCredentials("riderRenamed", "pw");
+        assertTrue(reconciled.getActiveRiders().isEmpty());
     }
 }

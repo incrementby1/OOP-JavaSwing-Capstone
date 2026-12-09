@@ -1,11 +1,14 @@
 package morsel.view;
 
 import morsel.model.data.MenuItem;
+import morsel.service.InputValidator;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Optional;
 
 /**
@@ -28,9 +31,16 @@ public final class MenuItemDialog {
     public static Optional<Result> show(Component parent, MenuItem existing) {
         boolean isEdit = existing != null;
 
+        String initialPrice = "";
+        if (isEdit && Double.isFinite(existing.getPrice())) {
+            initialPrice = BigDecimal.valueOf(existing.getPrice())
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .toPlainString();
+        }
+
         JTextField nameField = new JTextField(isEdit ? existing.getName() : "", 20);
         JTextField descField = new JTextField(isEdit && existing.getDescription() != null ? existing.getDescription() : "", 20);
-        JTextField priceField = new JTextField(isEdit ? String.valueOf(existing.getPrice()) : "", 20);
+        JTextField priceField = new JTextField(initialPrice, 20);
         JTextField categoryField = new JTextField(isEdit && existing.getCategory() != null ? existing.getCategory() : "", 20);
 
         String existingImagePath = isEdit ? existing.getImagePath() : null;
@@ -67,42 +77,40 @@ public final class MenuItemDialog {
                 .row(isEdit ? "Food Image:" : "Food Image (optional):", imagePanel)
                 .build();
 
-        int option = JOptionPane.showConfirmDialog(
-                parent,
-                form,
-                isEdit ? "Edit Menu Item" : "Add Menu Item",
-                JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE
-        );
-        if (option != JOptionPane.OK_OPTION) {
-            return Optional.empty();
-        }
+        while (true) {
+            int option = JOptionPane.showConfirmDialog(
+                    parent,
+                    form,
+                    isEdit ? "Edit Menu Item" : "Add Menu Item",
+                    JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.PLAIN_MESSAGE
+            );
+            if (option != JOptionPane.OK_OPTION) {
+                return Optional.empty();
+            }
 
-        String name = nameField.getText().trim();
-        if (name.isEmpty()) {
-            UiComponents.showError(parent, "Name cannot be empty.");
-            return Optional.empty();
-        }
+            String name = nameField.getText().trim();
+            if (name.isEmpty()) {
+                UiComponents.showError(parent, "Name cannot be empty.");
+                continue;
+            }
 
-        double price;
-        try {
-            price = Double.parseDouble(priceField.getText().trim());
-        } catch (NumberFormatException ex) {
-            UiComponents.showError(parent, "Invalid price format. Please enter a valid number.");
-            return Optional.empty();
-        }
-        if (!Double.isFinite(price) || price <= 0) {
-            UiComponents.showError(parent, "Price must be a valid number greater than 0.");
-            return Optional.empty();
-        }
+            BigDecimal parsedPrice;
+            try {
+                parsedPrice = InputValidator.parseAndValidatePrice(priceField.getText());
+            } catch (IllegalArgumentException ex) {
+                UiComponents.showError(parent, ex.getMessage());
+                continue;
+            }
 
-        return Optional.of(new Result(
-                name,
-                descField.getText().trim(),
-                price,
-                categoryField.getText().trim(),
-                selectedImage[0],
-                existingImagePath
-        ));
+            return Optional.of(new Result(
+                    name,
+                    descField.getText().trim(),
+                    parsedPrice.doubleValue(),
+                    categoryField.getText().trim(),
+                    selectedImage[0],
+                    existingImagePath
+            ));
+        }
     }
 }

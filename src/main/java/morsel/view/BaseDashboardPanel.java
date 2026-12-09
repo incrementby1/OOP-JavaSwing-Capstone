@@ -127,12 +127,12 @@ public abstract class BaseDashboardPanel extends JPanel {
         if (active) {
             btn.putClientProperty(
                     FlatClientProperties.STYLE,
-                    "background: $Morsel.navActiveBackground; foreground: $Morsel.navActiveForeground; margin: 7,12,7,12; font: bold"
+                    "background: $Morsel.navActiveBackground; hoverBackground: $Morsel.navActiveHoverBg; pressedBackground: $Morsel.navActivePressedBg; foreground: $Morsel.navActiveForeground; margin: 7,12,7,12; font: bold"
             );
         } else {
             btn.putClientProperty(
                     FlatClientProperties.STYLE,
-                    "background: $Morsel.navItemBackground; foreground: $Label.foreground; margin: 7,12,7,12"
+                    "background: $Morsel.navItemBackground; hoverBackground: $Button.hoverBackground; pressedBackground: $Button.pressedBackground; foreground: $Label.foreground; margin: 7,12,7,12"
             );
         }
         return btn;

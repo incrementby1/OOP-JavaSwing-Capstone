@@ -48,6 +48,11 @@ public class Server {
         this.authService = new AuthService(dataDir, idGenerator);
         this.catalogService = new CatalogService(dataDir, idGenerator);
         this.orderService = new OrderService(dataDir, idGenerator);
+        idGenerator.ensureMinimumIds(
+                authService.getMaxUserId() + 1,
+                orderService.getMaxOrderId() + 1,
+                catalogService.getMaxMenuItemId() + 1
+        );
     }
 
     // Auth & Users
@@ -63,7 +68,10 @@ public class Server {
 
     public void deleteCredentials(String user, String pass)
             throws InvalidCredentialsException, IOException {
-        authService.deleteCredentials(user, pass);
+        UserEntry deleted = authService.deleteCredentials(user, pass);
+        if (deleted != null && deleted.role == Actor.Role.RIDER) {
+            orderService.unregisterActiveRider(deleted.uuid);
+        }
     }
 
     public void updatePassword(String username, String currentPass, String newPass, String confirmPass)
@@ -73,7 +81,10 @@ public class Server {
 
     public void updateUsername(String oldUsername, String newUsername)
             throws NoSuchUserException, UserAlreadyExistsException, IOException {
-        authService.updateUsername(oldUsername, newUsername);
+        UserEntry updated = authService.updateUsername(oldUsername, newUsername);
+        if (updated != null && updated.role == Actor.Role.RIDER) {
+            orderService.updateActiveRiderUsername(updated.uuid, updated.username);
+        }
     }
 
     public HashMap<String, UserEntry> getAllUsers() throws IOException {

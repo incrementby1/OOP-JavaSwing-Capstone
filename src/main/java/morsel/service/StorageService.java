@@ -7,6 +7,10 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.function.Supplier;
 
 /**
@@ -34,19 +38,41 @@ public class StorageService<T> {
         ObjectMapper mapper = new ObjectMapper();
         linkedFileWriter = mapper.writerWithDefaultPrettyPrinter();
         linkedFileReader = mapper.readerFor(typeRef);
-        if (defaultValue != null && linkedFile.length() == 0) {
+        if (defaultValue != null && isFileEmptyOrBlank()) {
             T output = defaultValue.get();
-            linkedFileWriter.writeValue(linkedFile, output);
+            writeTo(output);
         }
     }
 
+    private boolean isFileEmptyOrBlank() throws IOException {
+        if (linkedFile.length() == 0) {
+            return true;
+        }
+        return Files.readString(linkedFile.toPath()).isBlank();
+    }
+
     /**
-     * Writes the value to the given file.
+     * Writes the value to the given file atomically via a temporary file in the same directory.
      * @param value The value to be written to the file.
      * @throws IOException Thrown when write fails due to an IO error.
      */
-    public void writeTo(T value) throws IOException {
-        linkedFileWriter.writeValue(linkedFile, value);
+    public synchronized void writeTo(T value) throws IOException {
+        Path target = linkedFile.toPath().toAbsolutePath().normalize();
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path tempFile = Files.createTempFile(parent, linkedFile.getName(), ".tmp");
+        try {
+            linkedFileWriter.writeValue(tempFile.toFile(), value);
+            try {
+                Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tempFile);
+        }
     }
 
     /**
@@ -54,7 +80,7 @@ public class StorageService<T> {
      * @return The value parsed from the reader.
      * @throws IOException Thrown when read fails due to an IO error.
      */
-    public T readFrom() throws IOException {
+    public synchronized T readFrom() throws IOException {
         return linkedFileReader.readValue(linkedFile);
     }
 }

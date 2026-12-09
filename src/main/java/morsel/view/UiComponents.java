@@ -8,6 +8,8 @@ import morsel.model.data.UserEntry;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
@@ -19,6 +21,18 @@ import java.util.Map;
 public final class UiComponents {
 
     private UiComponents() {
+    }
+
+    public static String formatCurrency(BigDecimal amount) {
+        BigDecimal safe = amount == null ? BigDecimal.ZERO : amount;
+        return "$" + safe.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    public static String formatCurrency(double amount) {
+        if (!Double.isFinite(amount)) {
+            return "$0.00";
+        }
+        return formatCurrency(BigDecimal.valueOf(amount));
     }
 
     public static void showError(Component parent, String message) {
@@ -45,7 +59,7 @@ public final class UiComponents {
     public static JButton stylePrimaryButton(JButton button) {
         button.putClientProperty(
                 FlatClientProperties.STYLE,
-                "background: $Morsel.accentButtonBg; foreground: $Morsel.accentButtonFg; margin: 6,14,6,14; font: bold"
+                "background: $Morsel.accentButtonBg; hoverBackground: $Morsel.accentButtonHoverBg; pressedBackground: $Morsel.accentButtonPressedBg; foreground: $Morsel.accentButtonFg; margin: 6,14,6,14; font: bold"
         );
         return button;
     }
@@ -437,18 +451,23 @@ public final class UiComponents {
 
         String[] cols = {"Item", "Unit Price", "Qty", "Subtotal"};
         Object[][] rows;
-        double total = entry.order != null ? entry.order.totalPrice : 0.0;
-        if (entry.order != null && entry.order.items != null) {
+        BigDecimal total = BigDecimal.ZERO;
+        if (entry.order != null && entry.order.items != null && !entry.order.items.isEmpty()) {
             rows = new Object[entry.order.items.size()][4];
             for (int i = 0; i < entry.order.items.size(); i++) {
                 Order.LineItem item = entry.order.items.get(i);
+                BigDecimal sub = item.subtotalDecimal();
+                total = total.add(sub);
                 rows[i][0] = item.name;
-                rows[i][1] = String.format("$%.2f", item.unitPrice);
+                rows[i][1] = formatCurrency(item.unitPrice);
                 rows[i][2] = item.quantity;
-                rows[i][3] = String.format("$%.2f", item.subtotal());
+                rows[i][3] = formatCurrency(sub);
             }
         } else {
             rows = new Object[0][4];
+            if (entry.order != null && Double.isFinite(entry.order.totalPrice)) {
+                total = BigDecimal.valueOf(entry.order.totalPrice);
+            }
         }
 
         JTable itemsTable = new JTable(rows, cols) {
@@ -460,7 +479,7 @@ public final class UiComponents {
         itemsTable.setRowHeight(28);
         root.add(new JScrollPane(itemsTable), BorderLayout.CENTER);
 
-        JLabel totalLabel = new JLabel(String.format("Order Total: $%.2f", total), SwingConstants.RIGHT);
+        JLabel totalLabel = new JLabel("Order Total: " + formatCurrency(total), SwingConstants.RIGHT);
         totalLabel.setFont(new Font("Segoe UI", Font.BOLD, 15));
         root.add(totalLabel, BorderLayout.SOUTH);
 

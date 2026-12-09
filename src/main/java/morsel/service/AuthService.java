@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Handles user registration, authentication, password hashing, and profile updates.
@@ -77,9 +78,16 @@ public class AuthService {
         }
     }
 
-    public void registerCredentials(String user, String pass, String vpass, Actor.Role role)
+    public synchronized void registerCredentials(String user, String pass, String vpass, Actor.Role role)
             throws UnlikeValidationPasswordException, IOException, UserAlreadyExistsException {
-        assert user != null && pass != null && vpass != null && role != null;
+        if (user == null || user.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be blank.");
+        }
+        user = user.trim();
+        InputValidator.validateAsciiPassword(pass);
+        if (vpass == null || role == null) {
+            throw new IllegalArgumentException("Validation password and role are required.");
+        }
         if (!pass.equals(vpass)) {
             throw new UnlikeValidationPasswordException("");
         }
@@ -92,58 +100,68 @@ public class AuthService {
         userStore.writeTo(users);
     }
 
-    public UserEntry validateCredentials(String user, String pass)
+    public synchronized UserEntry validateCredentials(String user, String pass)
             throws InvalidCredentialsException, IOException {
-        assert user != null && pass != null;
+        if (user == null || pass == null) {
+            throw new InvalidCredentialsException("");
+        }
         UserEntry entry = findByUsername(userStore.readFrom(), user);
-        if (entry == null || !entry.hashedPassword.equals(hash(pass))) {
+        if (entry == null || !Objects.equals(entry.hashedPassword, hash(pass))) {
             throw new InvalidCredentialsException("");
         }
         return entry;
     }
 
-    public void deleteCredentials(String user, String pass)
+    public synchronized UserEntry deleteCredentials(String user, String pass)
             throws InvalidCredentialsException, IOException {
-        validateCredentials(user, pass);
+        UserEntry entry = validateCredentials(user, pass);
         List<UserEntry> users = userStore.readFrom();
         users.removeIf(u -> u != null && user.equals(u.username));
         userStore.writeTo(users);
+        return entry;
     }
 
-    public void updatePassword(String username, String currentPass, String newPass, String confirmPass)
+    public synchronized void updatePassword(String username, String currentPass, String newPass, String confirmPass)
             throws InvalidCredentialsException, UnlikeValidationPasswordException, IOException {
-        assert username != null && currentPass != null && newPass != null && confirmPass != null;
+        if (username == null || currentPass == null || newPass == null || confirmPass == null) {
+            throw new IllegalArgumentException("Password fields cannot be null.");
+        }
+        InputValidator.validateAsciiPassword(newPass);
         if (!newPass.equals(confirmPass)) {
             throw new UnlikeValidationPasswordException("");
         }
         List<UserEntry> users = userStore.readFrom();
         UserEntry entry = findByUsername(users, username);
-        if (entry == null || !entry.hashedPassword.equals(hash(currentPass))) {
+        if (entry == null || !Objects.equals(entry.hashedPassword, hash(currentPass))) {
             throw new InvalidCredentialsException("");
         }
         entry.hashedPassword = hash(newPass);
         userStore.writeTo(users);
     }
 
-    public void updateUsername(String oldUsername, String newUsername)
+    public synchronized UserEntry updateUsername(String oldUsername, String newUsername)
             throws NoSuchUserException, UserAlreadyExistsException, IOException {
-        assert oldUsername != null && newUsername != null;
+        if (oldUsername == null || newUsername == null || newUsername.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be blank.");
+        }
+        newUsername = newUsername.trim();
         List<UserEntry> users = userStore.readFrom();
         UserEntry entry = findByUsername(users, oldUsername);
         if (entry == null) {
             throw new NoSuchUserException("");
         }
         if (oldUsername.equals(newUsername)) {
-            return;
+            return entry;
         }
         if (findByUsername(users, newUsername) != null) {
             throw new UserAlreadyExistsException("");
         }
         entry.username = newUsername;
         userStore.writeTo(users);
+        return entry;
     }
 
-    public HashMap<String, UserEntry> getAllUsers() throws IOException {
+    public synchronized HashMap<String, UserEntry> getAllUsers() throws IOException {
         HashMap<String, UserEntry> map = new LinkedHashMap<>();
         for (UserEntry entry : userStore.readFrom()) {
             if (entry != null && entry.username != null) {
@@ -151,6 +169,14 @@ public class AuthService {
             }
         }
         return map;
+    }
+
+    public synchronized long getMaxUserId() throws IOException {
+        return userStore.readFrom().stream()
+                .filter(u -> u != null)
+                .mapToLong(u -> u.uuid)
+                .max()
+                .orElse(-1L);
     }
 
     private UserEntry findByUsername(List<UserEntry> users, String username) {
@@ -162,7 +188,7 @@ public class AuthService {
         return null;
     }
 
-    private String hash(String raw) {
+    private synchronized String hash(String raw) {
         return Base64.getEncoder().encodeToString(md.digest(raw.getBytes(StandardCharsets.UTF_8)));
     }
 }

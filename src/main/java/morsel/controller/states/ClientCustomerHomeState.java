@@ -12,11 +12,15 @@ import morsel.view.UiComponents;
 
 import javax.swing.*;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 
 /**
@@ -24,8 +28,10 @@ import java.util.TreeSet;
  */
 public class ClientCustomerHomeState extends ClientState {
 
+    private static final int ORDERS_POLL_INTERVAL_MS = 2000;
+
     private static class CartEntry {
-        final MenuItem item;
+        MenuItem item;
         int quantity;
 
         CartEntry(MenuItem item, int quantity) {
@@ -39,6 +45,7 @@ public class ClientCustomerHomeState extends ClientState {
     private List<OrderEntry> currentOrders = new ArrayList<>();
     private final List<CartEntry> cart = new ArrayList<>();
     private boolean updatingCategoryOptions = false;
+    private Timer ordersPollTimer;
 
     public ClientCustomerHomeState(Client client) {
         super(client, Client.State.CUSTOMER_HOME);
@@ -88,18 +95,48 @@ public class ClientCustomerHomeState extends ClientState {
             UiComponents.showWarning(dashboardPanel, "Cart", "Please select a menu item to add to cart.");
             return;
         }
-        int qty = dashboardPanel.getSelectedQuantity();
+        int qty;
+        try {
+            qty = dashboardPanel.getSelectedQuantity();
+        } catch (IllegalArgumentException ex) {
+            UiComponents.showError(dashboardPanel, ex.getMessage());
+            return;
+        }
         for (CartEntry entry : cart) {
             if (entry.item.getItemId() == selected.getItemId()
                     && entry.item.getMerchantId() == selected.getMerchantId()
-                    && entry.item.getName().equals(selected.getName())) {
-                entry.quantity = Math.min(99, entry.quantity + qty);
+                    && Objects.equals(entry.item.getName(), selected.getName())) {
+                if (entry.quantity >= 99) {
+                    UiComponents.showWarning(dashboardPanel, "Cart",
+                            "Maximum quantity (99) for " + selected.getName() + " is already in your cart.");
+                    return;
+                }
+                if (entry.quantity + qty > 99) {
+                    int added = 99 - entry.quantity;
+                    entry.quantity = 99;
+                    entry.item = selected;
+                    updateCartView();
+                    dashboardPanel.resetQuantitySpinner();
+                    UiComponents.showInfo(dashboardPanel, "Added to Cart",
+                            "Added " + added + " x " + selected.getName() + " to your cart (capped at maximum 99).");
+                    return;
+                }
+                entry.quantity += qty;
+                entry.item = selected;
+                int finalQty = entry.quantity;
                 updateCartView();
+                dashboardPanel.resetQuantitySpinner();
+                UiComponents.showInfo(dashboardPanel, "Added to Cart",
+                        "Added " + qty + " x " + selected.getName() + " to your cart (cart item qty: " + finalQty + ").");
                 return;
             }
         }
-        cart.add(new CartEntry(selected, Math.min(99, qty)));
+        int addedQty = Math.min(99, qty);
+        cart.add(new CartEntry(selected, addedQty));
         updateCartView();
+        dashboardPanel.resetQuantitySpinner();
+        UiComponents.showInfo(dashboardPanel, "Added to Cart",
+                "Added " + addedQty + " x " + selected.getName() + " to your cart (cart item qty: " + addedQty + ").");
     }
 
     private void adjustSelectedCartQuantity(int delta) {
@@ -111,6 +148,7 @@ public class ClientCustomerHomeState extends ClientState {
         CartEntry entry = cart.get(row);
         entry.quantity = Math.max(1, Math.min(99, entry.quantity + delta));
         updateCartView();
+        dashboardPanel.selectCartRow(row);
     }
 
     private void removeSelectedFromCart() {
@@ -121,6 +159,9 @@ public class ClientCustomerHomeState extends ClientState {
         }
         cart.remove(row);
         updateCartView();
+        if (!cart.isEmpty()) {
+            dashboardPanel.selectCartRow(Math.min(row, cart.size() - 1));
+        }
     }
 
     private void clearCart() {
@@ -132,11 +173,14 @@ public class ClientCustomerHomeState extends ClientState {
 
     private void updateCartView() {
         List<Order.LineItem> lineItems = new ArrayList<>();
-        double total = 0.0;
+        BigDecimal total = BigDecimal.ZERO;
         for (CartEntry entry : cart) {
             Order.LineItem li = new Order.LineItem(entry.item.getItemId(), entry.item.getName(), entry.item.getPrice(), entry.quantity);
             lineItems.add(li);
-            total += li.subtotal();
+            BigDecimal lineSubtotal = BigDecimal.valueOf(entry.item.getPrice())
+                    .multiply(BigDecimal.valueOf(entry.quantity))
+                    .setScale(2, RoundingMode.HALF_UP);
+            total = total.add(lineSubtotal);
         }
         dashboardPanel.setCartItems(lineItems, total);
     }
@@ -155,6 +199,22 @@ public class ClientCustomerHomeState extends ClientState {
             if (cart.isEmpty()) {
                 throw new EmptyCartException("Your cart is empty.");
             }
+            List<MenuItem> catalog = client.server.getCatalog();
+            Map<Long, MenuItem> catalogById = new HashMap<>();
+            for (MenuItem item : catalog) {
+                if (item != null) {
+                    catalogById.put(item.getItemId(), item);
+                }
+            }
+            for (CartEntry entry : cart) {
+                MenuItem currentItem = catalogById.get(entry.item.getItemId());
+                if (currentItem == null || currentItem.getMerchantId() != entry.item.getMerchantId()) {
+                    UiComponents.showError(dashboardPanel,
+                            "Item \"" + entry.item.getName() + "\" is no longer available in the menu catalog. Please remove it from your cart.");
+                    refreshMenu(dashboardPanel.getSearchQuery());
+                    return;
+                }
+            }
             long customerId = client.getContext().actor.getUuid();
             Map<Long, Order> ordersByMerchant = new LinkedHashMap<>();
             for (CartEntry entry : cart) {
@@ -162,16 +222,21 @@ public class ClientCustomerHomeState extends ClientState {
                         .addItem(entry.item, entry.quantity);
             }
             for (Map.Entry<Long, Order> e : ordersByMerchant.entrySet()) {
-                client.server.createOrder(e.getValue(), e.getKey(), customerId);
+                long merchantId = e.getKey();
+                client.server.createOrder(e.getValue(), merchantId, customerId);
+                cart.removeIf(entry -> entry.item.getMerchantId() == merchantId);
             }
-            cart.clear();
             updateCartView();
             refreshOrders(false);
             dashboardPanel.showOrdersTab();
             UiComponents.showInfo(dashboardPanel, "Checkout", "Order placed successfully!");
         } catch (EmptyCartException ex) {
             UiComponents.showWarning(dashboardPanel, "Empty Cart", "Your cart is empty. Add items from the Menu tab first.");
+        } catch (IllegalArgumentException ex) {
+            UiComponents.showError(dashboardPanel, "Checkout failed: " + ex.getMessage());
         } catch (IOException ex) {
+            updateCartView();
+            refreshOrders(false);
             UiComponents.showError(dashboardPanel, "Checkout failed: " + ex.getMessage());
         }
     }
@@ -195,8 +260,10 @@ public class ClientCustomerHomeState extends ClientState {
             refreshOrders(false);
         } catch (OrderAlreadyCancelledException ex) {
             UiComponents.showInfo(dashboardPanel, "Orders", "Order is already cancelled.");
+            refreshOrders(false);
         } catch (IOException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to cancel order: " + ex.getMessage());
+            refreshOrders(false);
         }
     }
 
@@ -216,10 +283,18 @@ public class ClientCustomerHomeState extends ClientState {
             refreshOrders(false);
         } catch (IOException | OrderAlreadyCancelledException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to update order: " + ex.getMessage());
+            refreshOrders(false);
         }
     }
 
     private void refreshOrders(boolean showFeedback) {
+        refreshOrders(showFeedback, false);
+    }
+
+    private void refreshOrders(boolean showFeedback, boolean silentOnError) {
+        if (client.getContext().actor == null) {
+            return;
+        }
         try {
             currentOrders = new ArrayList<>(client.server.getManagedOrders(client.getContext().actor.getUuid()));
             dashboardPanel.setOrders(currentOrders);
@@ -227,8 +302,45 @@ public class ClientCustomerHomeState extends ClientState {
                 UiComponents.showInfo(dashboardPanel, "Success", "Orders refreshed successfully.");
             }
         } catch (Exception ex) {
-            UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
+            if (silentOnError) {
+                System.err.println("Background order refresh failed: " + ex.getMessage());
+            } else {
+                UiComponents.showError(dashboardPanel, "Failed to refresh orders: " + ex.getMessage());
+            }
         }
+    }
+
+    private void startOrderPolling() {
+        if (ordersPollTimer == null) {
+            ordersPollTimer = new Timer(ORDERS_POLL_INTERVAL_MS, e -> {
+                if (!enabled || client.getContext().actor == null) {
+                    return;
+                }
+                refreshOrders(false, true);
+            });
+            ordersPollTimer.setInitialDelay(ORDERS_POLL_INTERVAL_MS);
+            ordersPollTimer.setRepeats(true);
+        }
+        if (!ordersPollTimer.isRunning()) {
+            ordersPollTimer.start();
+        }
+    }
+
+    private void stopOrderPolling() {
+        if (ordersPollTimer != null && ordersPollTimer.isRunning()) {
+            ordersPollTimer.stop();
+        }
+    }
+
+    public boolean isOrderPollingRunning() {
+        return ordersPollTimer != null && ordersPollTimer.isRunning();
+    }
+
+    public void pollOrdersNow() {
+        if (!enabled || client.getContext().actor == null) {
+            return;
+        }
+        refreshOrders(false, true);
     }
 
     private void refreshMenu(String query) {
@@ -255,7 +367,7 @@ public class ClientCustomerHomeState extends ClientState {
             List<MenuItem> filtered = (selectedCategory == null || "All Categories".equals(selectedCategory))
                     ? searchResults
                     : searchResults.stream()
-                    .filter(i -> i.getCategory() != null && i.getCategory().equalsIgnoreCase(selectedCategory))
+                    .filter(i -> i.getCategory() != null && i.getCategory().trim().equalsIgnoreCase(selectedCategory))
                     .toList();
 
             dashboardPanel.setMenuItems(filtered, loadUserDisplayMap());
@@ -290,13 +402,18 @@ public class ClientCustomerHomeState extends ClientState {
         refreshOrders(false);
         refreshMenu(null);
         updateCartView();
+        startOrderPolling();
     }
 
     @Override
-    public void onExit() {}
+    public void onExit() {
+        stopOrderPolling();
+    }
 
     @Override
-    public void onSuspend() {}
+    public void onSuspend() {
+        stopOrderPolling();
+    }
 
     @Override
     public void onResume() {
@@ -304,5 +421,6 @@ public class ClientCustomerHomeState extends ClientState {
         refreshOrders(false);
         refreshMenu(dashboardPanel.getSearchQuery());
         updateCartView();
+        startOrderPolling();
     }
 }

@@ -95,7 +95,6 @@ public final class UiBuilder {
             String key = "TAB_" + idx;
             JButton btn = new JButton(title);
             btn.setFocusPainted(false);
-            btn.setBorder(BorderFactory.createEmptyBorder(6, 16, 6, 16));
             btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
             btn.addActionListener(e -> setSelectedIndex(idx));
             tabButtons.add(btn);
@@ -135,13 +134,13 @@ public final class UiBuilder {
                     btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, null);
                     btn.putClientProperty(
                             FlatClientProperties.STYLE,
-                            "background: $Morsel.cardBackground; foreground: $Label.foreground; margin: 5,14,5,14; font: bold"
+                            "background: $Morsel.tabActiveBackground; hoverBackground: $Morsel.tabActiveBackground; pressedBackground: $Morsel.tabActiveBackground; foreground: $Label.foreground; margin: 6,16,6,16; font: bold"
                     );
                 } else {
                     btn.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
                     btn.putClientProperty(
                             FlatClientProperties.STYLE,
-                            "background: $Morsel.tabContainerBackground; foreground: $Morsel.secondaryForeground; margin: 5,14,5,14; font: semibold"
+                            "background: $Morsel.tabContainerBackground; hoverBackground: $Button.hoverBackground; pressedBackground: $Button.pressedBackground; foreground: $Morsel.secondaryForeground; margin: 6,16,6,16; font: semibold"
                     );
                 }
             }
@@ -162,19 +161,22 @@ public final class UiBuilder {
 
         if (rowCountLabel != null || footerRight != null) {
             JPanel footer = new JPanel(new BorderLayout());
-            footer.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
             footer.putClientProperty(
                     FlatClientProperties.STYLE,
                     "background: $Morsel.toolbarBackground; border: 1,0,0,0, $Component.borderColor"
             );
+            JPanel footerInner = new JPanel(new BorderLayout());
+            footerInner.setOpaque(false);
+            footerInner.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
             if (rowCountLabel != null) {
                 rowCountLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
                 rowCountLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: $Morsel.secondaryForeground");
-                footer.add(rowCountLabel, BorderLayout.WEST);
+                footerInner.add(rowCountLabel, BorderLayout.WEST);
             }
             if (footerRight != null) {
-                footer.add(footerRight, BorderLayout.EAST);
+                footerInner.add(footerRight, BorderLayout.EAST);
             }
+            footer.add(footerInner, BorderLayout.CENTER);
             card.add(footer, BorderLayout.SOUTH);
         }
         return card;
@@ -398,6 +400,14 @@ public final class UiBuilder {
 
         private static DefaultTableCellRenderer createUpperHeaderRenderer(javax.swing.table.TableCellRenderer base) {
             return new DefaultTableCellRenderer() {
+                @Override
+                public void updateUI() {
+                    super.updateUI();
+                    if (base instanceof Component c && c != this) {
+                        SwingUtilities.updateComponentTreeUI(c);
+                    }
+                }
+
                 @Override
                 public Component getTableCellRendererComponent(
                         JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column
