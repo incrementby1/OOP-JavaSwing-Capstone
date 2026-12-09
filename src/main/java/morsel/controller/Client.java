@@ -3,6 +3,7 @@ package morsel.controller;
 import morsel.controller.states.ClientAuthState;
 import morsel.controller.states.ClientState;
 import morsel.model.ClientContext;
+import morsel.view.ThemeManager;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -121,18 +122,20 @@ public class Client {
             // is also not set to true for the same reason.
             top.onExit();
         }
-        ClientState current = state.peek();
-        current.enabled = true;
-        current.onResume();
-
         // When only authentication
-        // remains, reset state.
+        // remains, reset state before resuming.
         if (state.size() == 1) {
             context.clear();
         }
 
+        ClientState current = state.peek();
+        current.enabled = true;
+        current.onResume();
+
         // Render. Called to apply change at runtime.
-        mainFrame.setContentPane(current.getView());
+        JPanel view = current.getView();
+        ThemeManager.refreshHierarchy(view);
+        mainFrame.setContentPane(view);
         mainFrame.revalidate();
         mainFrame.repaint();
     }

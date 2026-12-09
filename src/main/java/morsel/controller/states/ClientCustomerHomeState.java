@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 
 /**
@@ -92,7 +93,7 @@ public class ClientCustomerHomeState extends ClientState {
         for (CartEntry entry : cart) {
             if (entry.item.getItemId() == selected.getItemId()
                     && entry.item.getMerchantId() == selected.getMerchantId()
-                    && entry.item.getName().equals(selected.getName())) {
+                    && Objects.equals(entry.item.getName(), selected.getName())) {
                 entry.quantity = Math.min(99, entry.quantity + qty);
                 updateCartView();
                 return;
@@ -111,6 +112,7 @@ public class ClientCustomerHomeState extends ClientState {
         CartEntry entry = cart.get(row);
         entry.quantity = Math.max(1, Math.min(99, entry.quantity + delta));
         updateCartView();
+        dashboardPanel.selectCartRow(row);
     }
 
     private void removeSelectedFromCart() {
@@ -121,6 +123,9 @@ public class ClientCustomerHomeState extends ClientState {
         }
         cart.remove(row);
         updateCartView();
+        if (!cart.isEmpty()) {
+            dashboardPanel.selectCartRow(Math.min(row, cart.size() - 1));
+        }
     }
 
     private void clearCart() {
@@ -162,9 +167,10 @@ public class ClientCustomerHomeState extends ClientState {
                         .addItem(entry.item, entry.quantity);
             }
             for (Map.Entry<Long, Order> e : ordersByMerchant.entrySet()) {
-                client.server.createOrder(e.getValue(), e.getKey(), customerId);
+                long merchantId = e.getKey();
+                client.server.createOrder(e.getValue(), merchantId, customerId);
+                cart.removeIf(entry -> entry.item.getMerchantId() == merchantId);
             }
-            cart.clear();
             updateCartView();
             refreshOrders(false);
             dashboardPanel.showOrdersTab();
@@ -172,6 +178,8 @@ public class ClientCustomerHomeState extends ClientState {
         } catch (EmptyCartException ex) {
             UiComponents.showWarning(dashboardPanel, "Empty Cart", "Your cart is empty. Add items from the Menu tab first.");
         } catch (IOException ex) {
+            updateCartView();
+            refreshOrders(false);
             UiComponents.showError(dashboardPanel, "Checkout failed: " + ex.getMessage());
         }
     }
@@ -195,8 +203,10 @@ public class ClientCustomerHomeState extends ClientState {
             refreshOrders(false);
         } catch (OrderAlreadyCancelledException ex) {
             UiComponents.showInfo(dashboardPanel, "Orders", "Order is already cancelled.");
+            refreshOrders(false);
         } catch (IOException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to cancel order: " + ex.getMessage());
+            refreshOrders(false);
         }
     }
 
@@ -216,6 +226,7 @@ public class ClientCustomerHomeState extends ClientState {
             refreshOrders(false);
         } catch (IOException | OrderAlreadyCancelledException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to update order: " + ex.getMessage());
+            refreshOrders(false);
         }
     }
 
@@ -255,7 +266,7 @@ public class ClientCustomerHomeState extends ClientState {
             List<MenuItem> filtered = (selectedCategory == null || "All Categories".equals(selectedCategory))
                     ? searchResults
                     : searchResults.stream()
-                    .filter(i -> i.getCategory() != null && i.getCategory().equalsIgnoreCase(selectedCategory))
+                    .filter(i -> i.getCategory() != null && i.getCategory().trim().equalsIgnoreCase(selectedCategory))
                     .toList();
 
             dashboardPanel.setMenuItems(filtered, loadUserDisplayMap());

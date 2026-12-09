@@ -151,6 +151,8 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
         ordersTable = ordersBundle.table();
         ordersTableModel = ordersBundle.model();
         ordersSorter = ordersBundle.sorter();
+        ordersSorter.setComparator(0, Comparator.comparingLong(AdminDashboardPanel::parsePrefixedLong));
+        ordersSorter.setComparator(5, Comparator.comparingDouble(AdminDashboardPanel::parseCurrency));
         ordersCountLabel = new JLabel("Showing 0 of 0 orders");
 
         tabbedPane.addTab("Orders", UiBuilder.tabSection(
@@ -270,7 +272,7 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
             if (entry.role == Actor.Role.MERCHANT) merchants++;
             usersTableModel.addRow(new Object[]{entry.uuid, entry.username, entry.role != null ? entry.role.name() : "UNKNOWN"});
         }
-        this.cachedUsersCount = users.size();
+        this.cachedUsersCount = usersTableModel.getRowCount();
         this.cachedMerchantsCount = merchants;
         totalUsersLabel.setText(String.valueOf(cachedUsersCount));
         activeMerchantsLabel.setText(String.valueOf(cachedMerchantsCount));
@@ -390,4 +392,24 @@ public class AdminDashboardPanel extends BaseDashboardPanel {
     public JButton getRefreshUsersButton() { return refreshUsersButton; }
     public JButton getRefreshOrdersButton() { return refreshOrdersButton; }
     public JButton getViewOrderDetailsButton() { return viewOrderDetailsButton; }
+
+    private static long parsePrefixedLong(Object value) {
+        if (value == null) return 0L;
+        String raw = value.toString().replace("#", "").trim();
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    private static double parseCurrency(Object value) {
+        if (value == null) return 0.0;
+        String raw = value.toString().replace("$", "").replace(",", "").trim();
+        try {
+            return Double.parseDouble(raw);
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
+    }
 }

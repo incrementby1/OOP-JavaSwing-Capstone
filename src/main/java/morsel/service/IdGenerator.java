@@ -25,24 +25,47 @@ public class IdGenerator {
         );
     }
 
-    public long nextUserId() throws IOException {
+    public synchronized long nextUserId() throws IOException {
         SharedState state = stateStore.readFrom();
         long id = state.uuid++;
         stateStore.writeTo(state);
         return id;
     }
 
-    public long nextOrderId() throws IOException {
+    public synchronized long nextOrderId() throws IOException {
         SharedState state = stateStore.readFrom();
         long id = state.oid++;
         stateStore.writeTo(state);
         return id;
     }
 
-    public long nextMenuItemId() throws IOException {
+    public synchronized long nextMenuItemId() throws IOException {
         SharedState state = stateStore.readFrom();
         long id = state.mid++;
         stateStore.writeTo(state);
         return id;
+    }
+
+    /**
+     * Advances persisted counters so newly generated IDs never collide with existing store entries.
+     */
+    public synchronized void ensureMinimumIds(long minUuid, long minOid, long minMid) throws IOException {
+        SharedState state = stateStore.readFrom();
+        boolean changed = false;
+        if (state.uuid < minUuid) {
+            state.uuid = minUuid;
+            changed = true;
+        }
+        if (state.oid < minOid) {
+            state.oid = minOid;
+            changed = true;
+        }
+        if (state.mid < minMid) {
+            state.mid = minMid;
+            changed = true;
+        }
+        if (changed) {
+            stateStore.writeTo(state);
+        }
     }
 }

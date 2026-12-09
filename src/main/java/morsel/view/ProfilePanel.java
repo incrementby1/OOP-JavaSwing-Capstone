@@ -58,7 +58,7 @@ public class ProfilePanel extends JPanel {
 
         JButton logoutButton = new JButton("Logout");
         logoutButton.putClientProperty(FlatClientProperties.STYLE,
-                "background: $Actions.Red; foreground: #ffffff; font: bold");
+                "background: $Morsel.logoutButtonBg; hoverBackground: $Morsel.logoutButtonHoverBg; pressedBackground: $Morsel.logoutButtonPressedBg; foreground: $Morsel.logoutButtonFg; font: bold");
         logoutButton.addActionListener(e -> {
             int confirm = JOptionPane.showConfirmDialog(
                     this,

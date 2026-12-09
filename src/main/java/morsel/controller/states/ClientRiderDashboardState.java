@@ -58,12 +58,16 @@ public class ClientRiderDashboardState extends ClientState {
             if (client.server.acceptDelivery(client.getContext().actor.getUuid(), entry.orderId)) {
                 refreshDeliveries(false);
                 UiComponents.showInfo(dashboardPanel, "Delivery Accepted", "Accepted delivery for Order #" + entry.orderId + ".");
+            } else {
+                refreshDeliveries(false);
+                UiComponents.showWarning(dashboardPanel, "Deliveries", "Order #" + entry.orderId + " is no longer available.");
             }
         } catch (OrderAlreadyCancelledException ex) {
             UiComponents.showWarning(dashboardPanel, "Deliveries", "Order was already cancelled.");
             refreshDeliveries(false);
         } catch (IOException ex) {
             UiComponents.showError(dashboardPanel, "Failed to accept delivery: " + ex.getMessage());
+            refreshDeliveries(false);
         }
     }
 
@@ -73,11 +77,15 @@ public class ClientRiderDashboardState extends ClientState {
             UiComponents.showWarning(dashboardPanel, "Deliveries", "Please select an available delivery to reject.");
             return;
         }
+        OrderEntry entry = availableDeliveries.get(row);
         try {
-            client.server.rejectDelivery(client.getContext().actor.getUuid(), availableDeliveries.get(row).orderId);
+            if (!client.server.rejectDelivery(client.getContext().actor.getUuid(), entry.orderId)) {
+                UiComponents.showWarning(dashboardPanel, "Deliveries", "Order #" + entry.orderId + " could not be rejected or is no longer available.");
+            }
             refreshDeliveries(false);
         } catch (IOException ex) {
             UiComponents.showError(dashboardPanel, "Failed to reject delivery: " + ex.getMessage());
+            refreshDeliveries(false);
         }
     }
 
@@ -94,6 +102,7 @@ public class ClientRiderDashboardState extends ClientState {
             UiComponents.showInfo(dashboardPanel, "Delivered", "Order #" + entry.orderId + " marked as delivered!");
         } catch (IOException | OrderAlreadyCancelledException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to update delivery: " + ex.getMessage());
+            refreshDeliveries(false);
         }
     }
 

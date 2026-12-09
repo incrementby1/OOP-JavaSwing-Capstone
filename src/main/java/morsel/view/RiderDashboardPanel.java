@@ -37,6 +37,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
     private JButton viewCurrentDetailsButton;
     private JLabel availabilityLabel;
     private boolean isAvailable;
+    private UiBuilder.SegmentedTabs tabbedPane;
     private final Server server;
     private final Rider rider;
 
@@ -75,7 +76,7 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
                 UiBuilder.actionBar(FlowLayout.RIGHT, refreshButton)
         ), BorderLayout.NORTH);
 
-        UiBuilder.SegmentedTabs tabbedPane = UiBuilder.segmentedTabs();
+        tabbedPane = UiBuilder.segmentedTabs();
 
         // Available Deliveries
         UiBuilder.TableBundle availableBundle = UiBuilder.table("Order ID", "Merchant", "Customer", "Items", "Total", "Status")
@@ -136,6 +137,9 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected void onDashboard() {
+        if (tabbedPane != null) {
+            tabbedPane.setSelectedIndex(0);
+        }
         try {
             loadAvailability();
         } catch (IOException e) {
@@ -224,12 +228,12 @@ public class RiderDashboardPanel extends BaseDashboardPanel {
             UiComponents.styleStatusPill(availabilityLabel, "● ONLINE — Available", true);
             toggleAvailabilityButton.setText("Go Offline");
             toggleAvailabilityButton.putClientProperty(FlatClientProperties.STYLE,
-                    "background: $Morsel.status.dangerBg; foreground: $Morsel.status.dangerFg; font: bold");
+                    "background: $Morsel.status.dangerBg; hoverBackground: $Morsel.status.dangerHoverBg; pressedBackground: $Morsel.status.dangerPressedBg; foreground: $Morsel.status.dangerFg; font: bold");
         } else {
             UiComponents.styleStatusPill(availabilityLabel, "○ OFFLINE — Unavailable", false);
             toggleAvailabilityButton.setText("Go Online");
             toggleAvailabilityButton.putClientProperty(FlatClientProperties.STYLE,
-                    "background: $Morsel.status.successBg; foreground: $Morsel.status.successFg; font: bold");
+                    "background: $Morsel.status.successBg; hoverBackground: $Morsel.status.successHoverBg; pressedBackground: $Morsel.status.successPressedBg; foreground: $Morsel.status.successFg; font: bold");
         }
         toggleAvailabilityButton.setFocusPainted(false);
         toggleAvailabilityButton.repaint();

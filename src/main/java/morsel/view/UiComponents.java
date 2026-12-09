@@ -45,7 +45,7 @@ public final class UiComponents {
     public static JButton stylePrimaryButton(JButton button) {
         button.putClientProperty(
                 FlatClientProperties.STYLE,
-                "background: $Morsel.accentButtonBg; foreground: $Morsel.accentButtonFg; margin: 6,14,6,14; font: bold"
+                "background: $Morsel.accentButtonBg; hoverBackground: $Morsel.accentButtonHoverBg; pressedBackground: $Morsel.accentButtonPressedBg; foreground: $Morsel.accentButtonFg; margin: 6,14,6,14; font: bold"
         );
         return button;
     }

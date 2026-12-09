@@ -261,12 +261,23 @@ public class CustomerDashboardPanel extends BaseDashboardPanel {
     public int getSelectedMenuRow() { return menuTable.getSelectedRow(); }
     public int getSelectedCartRow() { return cartTable.getSelectedRow(); }
 
+    public void selectCartRow(int row) {
+        if (row >= 0 && row < cartTableModel.getRowCount()) {
+            cartTable.setRowSelectionInterval(row, row);
+        }
+    }
+
     public MenuItem getSelectedMenuItem() {
         int row = menuTable.getSelectedRow();
         return (row >= 0 && row < displayedMenuItems.size()) ? displayedMenuItems.get(row) : null;
     }
 
-    public int getSelectedQuantity() { return (Integer) quantitySpinner.getValue(); }
+    public int getSelectedQuantity() {
+        try {
+            quantitySpinner.commitEdit();
+        } catch (java.text.ParseException ignored) {}
+        return (Integer) quantitySpinner.getValue();
+    }
     public void clearSearchField() { searchField.setText(""); }
     public void showOrderDetails(OrderEntry entry, Map<Long, String> userNames) {
         UiComponents.showOrderDetailsDialog(this, entry, userNames);

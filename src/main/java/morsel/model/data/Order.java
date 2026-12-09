@@ -2,6 +2,7 @@ package morsel.model.data;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class Order {
     public enum Status {
@@ -48,11 +49,11 @@ public class Order {
     }
 
     public void addItem(MenuItem item, int quantity) {
-        if (item == null || quantity <= 0) {
+        if (item == null || quantity <= 0 || !Double.isFinite(item.getPrice()) || item.getPrice() < 0) {
             return;
         }
         for (LineItem existing : items) {
-            if (existing.itemId == item.getItemId() && existing.name != null && existing.name.equals(item.getName())) {
+            if (existing.itemId == item.getItemId() && Objects.equals(existing.name, item.getName())) {
                 existing.quantity += quantity;
                 recalculateTotal();
                 return;
@@ -64,10 +65,14 @@ public class Order {
 
     public void recalculateTotal() {
         double sum = 0.0;
-        for (LineItem item : items) {
-            sum += item.subtotal();
+        if (items != null) {
+            for (LineItem item : items) {
+                if (item != null && item.quantity > 0 && Double.isFinite(item.unitPrice) && item.unitPrice >= 0) {
+                    sum += item.subtotal();
+                }
+            }
         }
-        this.totalPrice = sum;
+        this.totalPrice = Math.round(sum * 100.0) / 100.0;
     }
 
     /**

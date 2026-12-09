@@ -20,10 +20,16 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             try {
                 server.run();
+                client.run();
             } catch (IOException | NoSuchAlgorithmException e) {
-                System.err.printf("%s", e);
+                System.err.printf("%s%n", e);
+                JOptionPane.showMessageDialog(
+                        null,
+                        "Failed to start Morsel server: " + e.getMessage(),
+                        "Startup Error",
+                        JOptionPane.ERROR_MESSAGE
+                );
             }
         });
-        SwingUtilities.invokeLater(client::run);
     }
 }

@@ -44,6 +44,7 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
     private JButton addItemButton;
     private JButton editItemButton;
     private JButton removeItemButton;
+    private UiBuilder.SegmentedTabs tabbedPane;
     private final Merchant merchant;
 
     public MerchantDashboardPanel(Merchant merchant, Runnable onLogout, Runnable onProfile) {
@@ -58,7 +59,7 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
 
     @Override
     protected JPanel createMainContent() {
-        UiBuilder.SegmentedTabs tabbedPane = UiBuilder.segmentedTabs();
+        tabbedPane = UiBuilder.segmentedTabs();
 
         // Orders Tab
         ordersStripTotalLabel = new JLabel("0");
@@ -156,7 +157,11 @@ public class MerchantDashboardPanel extends BaseDashboardPanel {
     }
 
     @Override
-    protected void onDashboard() {}
+    protected void onDashboard() {
+        if (tabbedPane != null) {
+            tabbedPane.setSelectedIndex(0);
+        }
+    }
 
     public void setOrders(List<OrderEntry> orders, Map<Long, String> userNames) {
         ordersTableModel.setRowCount(0);

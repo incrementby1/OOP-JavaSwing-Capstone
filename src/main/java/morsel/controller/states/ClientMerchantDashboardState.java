@@ -94,11 +94,12 @@ public class ClientMerchantDashboardState extends ClientState {
                         ? "Order #" + entry.orderId + " is ready and assigned to an active rider."
                         : "Order #" + entry.orderId + " is ready and waiting for an available rider.");
             }
-            refreshOrders();
         } catch (OrderAlreadyCancelledException ex) {
             UiComponents.showWarning(dashboardPanel, "Orders", "This order is already cancelled.");
         } catch (NoSuchOrderException | IOException | IllegalStateException ex) {
             UiComponents.showError(dashboardPanel, "Failed to update order: " + ex.getMessage());
+        } finally {
+            refreshOrders();
         }
     }
 
